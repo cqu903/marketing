@@ -1,13 +1,21 @@
 package com.company.acquisition.service;
 
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.domain.acquisition.AttributionBridge;
+import com.company.acquisition.domain.funnel.FunnelEvent;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.AttributionBridgeRepository;
+import com.company.acquisition.repository.FunnelEventRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import org.springframework.stereotype.Service;
 
-public final class AttributionService {
-
-    private AttributionService() {
-    }
+@Service
+public class AttributionService {
 
     public record AttributionBridgeResult(
             String userId,
@@ -17,6 +25,37 @@ public final class AttributionService {
             Map<String, String> internalAttribution,
             OffsetDateTime resolvedAt
     ) {
+    }
+
+    private final AcquisitionTouchpointRepository touchpointRepository;
+    private final FunnelEventRepository funnelEventRepository;
+    private final AttributionBridgeRepository attributionBridgeRepository;
+    private final ObjectMapper objectMapper;
+
+    public AttributionService(
+            AcquisitionTouchpointRepository touchpointRepository,
+            FunnelEventRepository funnelEventRepository,
+            AttributionBridgeRepository attributionBridgeRepository,
+            ObjectMapper objectMapper
+    ) {
+        this.touchpointRepository = touchpointRepository;
+        this.funnelEventRepository = funnelEventRepository;
+        this.attributionBridgeRepository = attributionBridgeRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    public void buildAndPersistBridges() {
+        List<AcquisitionTouchpoint> touchpoints = touchpointRepository.findAll();
+        List<FunnelEvent> funnelEvents = funnelEventRepository.findAll();
+
+        List<AttributionBridge> bridges = touchpoints.stream()
+                .map(touchpoint -> toBridge(touchpoint, findMatchingEvent(touchpoint, funnelEvents)))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+
+        if (!bridges.isEmpty()) {
+            attributionBridgeRepository.saveAll(bridges);
+        }
     }
 
     public static AttributionBridgeResult buildAttributionBridge(
@@ -51,6 +90,61 @@ public final class AttributionService {
         );
     }
 
+    private AttributionBridge toBridge(AcquisitionTouchpoint touchpoint, FunnelEvent funnelEvent) {
+        if (funnelEvent == null) {
+            return null;
+        }
+
+        Map<String, String> touchpointData = new LinkedHashMap<>();
+        touchpointData.put("channel", nullSafe(touchpoint.getChannel()));
+        touchpointData.put("campaign_id", nullSafe(touchpoint.getCampaignId()));
+        touchpointData.put("ad_group_id", nullSafe(touchpoint.getAdGroupId()));
+        touchpointData.put("keyword_id", nullSafe(touchpoint.getKeywordId()));
+
+        Map<String, String> funnelData = new LinkedHashMap<>();
+        funnelData.put("user_id", nullSafe(funnelEvent.getUserId()));
+        funnelData.put("application_id", nullSafe(funnelEvent.getApplicationId()));
+        funnelData.put("loan_id", nullSafe(funnelEvent.getLoanId()));
+
+        AttributionBridgeResult result = buildAttributionBridge(touchpointData, funnelData);
+
+        AttributionBridge bridge = new AttributionBridge();
+        bridge.setTouchpointId(touchpoint.getId());
+        bridge.setFunnelEventId(funnelEvent.getId());
+        bridge.setUserId(blankToNull(result.userId()));
+        bridge.setApplicationId(blankToNull(result.applicationId()));
+        bridge.setLoanId(blankToNull(result.loanId()));
+        bridge.setPlatformAttributionJson(writeJson(result.platformAttribution()));
+        bridge.setInternalAttributionJson(writeJson(result.internalAttribution()));
+        bridge.setResolvedAt(result.resolvedAt());
+        return bridge;
+    }
+
+    private FunnelEvent findMatchingEvent(AcquisitionTouchpoint touchpoint, List<FunnelEvent> funnelEvents) {
+        return funnelEvents.stream()
+                .filter(event -> matches(touchpoint, event))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private boolean matches(AcquisitionTouchpoint touchpoint, FunnelEvent event) {
+        if (touchpoint.getApplicationId() != null && event.getApplicationId() != null) {
+            return touchpoint.getApplicationId().equals(event.getApplicationId());
+        }
+        if (touchpoint.getUserId() != null && event.getUserId() != null) {
+            return touchpoint.getUserId().equals(event.getUserId());
+        }
+        return false;
+    }
+
+    private String writeJson(Map<String, String> value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Failed to serialize attribution payload", exception);
+        }
+    }
+
     private static String value(Map<String, String> data, String key) {
         String value = data.get(key);
         return value == null ? "" : value;
@@ -60,5 +154,13 @@ public final class AttributionService {
         if (!value.isEmpty()) {
             target.put(key, value);
         }
+    }
+
+    private String nullSafe(String value) {
+        return value == null ? "" : value;
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }

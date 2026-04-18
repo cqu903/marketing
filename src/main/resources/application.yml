@@ -4,10 +4,27 @@ acquisition:
   database-password: ${ACQUISITION_DATABASE_PASSWORD:123321qQ}
   ingestion:
     cron: ${ACQUISITION_INGESTION_CRON:0 0/15 * * * *}
+  funnel:
+    cron: ${ACQUISITION_FUNNEL_CRON:0 5 * * * *}
+  attribution:
+    cron: ${ACQUISITION_ATTRIBUTION_CRON:0 10 * * * *}
   signals:
     cron: ${ACQUISITION_SIGNALS_CRON:0 0 * * * *}
   recommendations:
     cron: ${ACQUISITION_RECOMMENDATIONS_CRON:0 0 8 * * *}
+  alerts:
+    cron: ${ACQUISITION_ALERTS_CRON:0 15 * * * *}
+    cpa-threshold: ${ACQUISITION_ALERTS_CPA_THRESHOLD:4000}
+    conversion-drop-clicks-threshold: ${ACQUISITION_ALERTS_CONVERSION_DROP_CLICKS_THRESHOLD:50}
+  connectors:
+    google-ads:
+      rows-url: ${ACQUISITION_GOOGLE_ADS_ROWS_URL:}
+    meta-ads:
+      rows-url: ${ACQUISITION_META_ADS_ROWS_URL:}
+    apple-search-ads:
+      rows-url: ${ACQUISITION_APPLE_SEARCH_ADS_ROWS_URL:}
+    google-play:
+      rows-url: ${ACQUISITION_GOOGLE_PLAY_ROWS_URL:}
 
 spring:
   datasource:

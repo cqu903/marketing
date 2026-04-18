@@ -2,14 +2,21 @@ package com.company.acquisition.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.acquisition.domain.alerts.AnomalyAlert;
 import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.domain.acquisition.AttributionBridge;
 import com.company.acquisition.domain.funnel.FunnelEvent;
+import com.company.acquisition.domain.ops.JobRun;
 import com.company.acquisition.domain.recommendations.Recommendation;
 import com.company.acquisition.domain.recommendations.RecommendationFeedback;
 import com.company.acquisition.domain.signals.KeywordMaster;
 import com.company.acquisition.domain.signals.MarketSignal;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.AnomalyAlertRepository;
+import com.company.acquisition.repository.AttributionBridgeRepository;
+import com.company.acquisition.repository.FunnelEventRepository;
+import com.company.acquisition.repository.JobRunRepository;
+import com.company.acquisition.repository.KeywordMasterRepository;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -33,6 +40,8 @@ class SchemaSmokeTest {
         assertJpaEntity(FunnelEvent.class, "funnel_events");
         assertJpaEntity(KeywordMaster.class, "keyword_master");
         assertJpaEntity(MarketSignal.class, "market_signals");
+        assertJpaEntity(AnomalyAlert.class, "anomaly_alerts");
+        assertJpaEntity(JobRun.class, "job_runs");
         assertJpaEntity(Recommendation.class, "recommendations");
         assertJpaEntity(RecommendationFeedback.class, "recommendation_feedback");
     }
@@ -45,6 +54,8 @@ class SchemaSmokeTest {
         assertJsonColumn(FunnelEvent.class, "payloadJson");
         assertJsonColumn(KeywordMaster.class, "metadataJson");
         assertJsonColumn(MarketSignal.class, "metricsJson");
+        assertJsonColumn(AnomalyAlert.class, "detailsJson");
+        assertJsonColumn(JobRun.class, "detailsJson");
         assertJsonColumn(Recommendation.class, "reasonCodesJson");
         assertJsonColumn(Recommendation.class, "recommendationPayloadJson");
         assertJsonColumn(RecommendationFeedback.class, "feedbackJson");
@@ -53,6 +64,15 @@ class SchemaSmokeTest {
     @Test
     void touchpointRepositoryUsesSpringDataJpaContract() {
         assertThat(JpaRepository.class.isAssignableFrom(AcquisitionTouchpointRepository.class)).isTrue();
+    }
+
+    @Test
+    void missingRepositoriesUseSpringDataJpaContractsForCoreV1Flows() {
+        assertThat(JpaRepository.class.isAssignableFrom(FunnelEventRepository.class)).isTrue();
+        assertThat(JpaRepository.class.isAssignableFrom(AttributionBridgeRepository.class)).isTrue();
+        assertThat(JpaRepository.class.isAssignableFrom(KeywordMasterRepository.class)).isTrue();
+        assertThat(JpaRepository.class.isAssignableFrom(AnomalyAlertRepository.class)).isTrue();
+        assertThat(JpaRepository.class.isAssignableFrom(JobRunRepository.class)).isTrue();
     }
 
     @Test
@@ -72,6 +92,24 @@ class SchemaSmokeTest {
         assertThat(sql).contains("reason_codes_json JSON");
         assertThat(sql).contains("recommendation_payload_json JSON");
         assertThat(sql.toUpperCase()).doesNotContain("IF NOT EXISTS");
+    }
+
+    @Test
+    void anomalySchemaMigrationAddsAlertTable() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V3__add_anomaly_alerts.sql"));
+
+        assertThat(sql).contains("CREATE TABLE anomaly_alerts");
+        assertThat(sql).contains("details_json JSON");
+        assertThat(sql).contains("idx_anomaly_alerts_status_detected_at");
+    }
+
+    @Test
+    void jobRunSchemaMigrationAddsJobRunTable() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V4__add_job_runs.sql"));
+
+        assertThat(sql).contains("CREATE TABLE job_runs");
+        assertThat(sql).contains("details_json JSON");
+        assertThat(sql).contains("idx_job_runs_finished_at");
     }
 
     @Test

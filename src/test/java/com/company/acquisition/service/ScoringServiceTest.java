@@ -33,4 +33,38 @@ class ScoringServiceTest {
         assertThat(result.eligible()).isFalse();
         assertThat(result.final_score()).isCloseTo(0.0, within(0.0000001));
     }
+
+    @Test
+    void scoreKeywordOpportunityBlocksWhenDailyBudgetAlreadyExceeded() {
+        var result = ScoringService.scoreKeywordOpportunity(
+                Map.of("registration", 0.8, "application", 0.7, "approval", 0.6, "funding", 0.5),
+                Map.of("trend", 0.9, "competition", 0.7),
+                Map.of(
+                        "predicted_cpa", 3200.0,
+                        "cpa_ceiling", 4000.0,
+                        "daily_budget_spent", 10500.0,
+                        "daily_budget_cap", 10000.0
+                )
+        );
+
+        assertThat(result.eligible()).isFalse();
+        assertThat(result.final_score()).isCloseTo(0.0, within(0.0000001));
+    }
+
+    @Test
+    void scoreKeywordOpportunityBlocksCompetitorKeywordsWhenGuardDisabled() {
+        var result = ScoringService.scoreKeywordOpportunity(
+                Map.of("registration", 0.8, "application", 0.7, "approval", 0.6, "funding", 0.5),
+                Map.of("trend", 0.9, "competition", 0.7),
+                Map.of(
+                        "predicted_cpa", 3200.0,
+                        "cpa_ceiling", 4000.0,
+                        "keyword_class_competitor", 1.0,
+                        "competitor_enabled", 0.0
+                )
+        );
+
+        assertThat(result.eligible()).isFalse();
+        assertThat(result.final_score()).isCloseTo(0.0, within(0.0000001));
+    }
 }

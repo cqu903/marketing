@@ -1,0 +1,60 @@
+package com.company.acquisition.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.domain.acquisition.AttributionBridge;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.AttributionBridgeRepository;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+class PersistedSignalServiceTest {
+
+    @Test
+    void buildKeywordSignalsDerivesKeywordMetricsFromStoredTouchpointsAndBridges() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        SignalService signalService = new SignalService(touchpointRepository, attributionBridgeRepository);
+
+        Mockito.when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", " Loan App ", "app-1"),
+                touchpoint("google", "loan app", "app-2")
+        ));
+        Mockito.when(attributionBridgeRepository.findAll()).thenReturn(List.of(
+                bridge("app-1", "loan-1"),
+                bridge("app-2", "loan-2")
+        ));
+
+        List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
+
+        assertThat(results).hasSize(1);
+        SignalService.KeywordSignalResult result = results.getFirst();
+        assertThat(result.channel()).isEqualTo("google");
+        assertThat(result.keywordKey()).isEqualTo("loan app");
+        assertThat(result.touchpoints()).isEqualTo(2);
+        assertThat(result.attributedFundingCount()).isEqualTo(2);
+        assertThat(result.payload()).containsEntry("signal_type", "keyword_trend_signal");
+        assertThat(result.payload()).containsEntry("trend_direction", "rising");
+        assertThat(result.payload()).containsEntry("attributed_funding_count", 2);
+    }
+
+    private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String applicationId) {
+        AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
+        touchpoint.setChannel(channel);
+        touchpoint.setKeywordTextSnapshot(keyword);
+        touchpoint.setApplicationId(applicationId);
+        touchpoint.setTouchTime(OffsetDateTime.parse("2026-04-18T08:00:00Z"));
+        return touchpoint;
+    }
+
+    private static AttributionBridge bridge(String applicationId, String loanId) {
+        AttributionBridge bridge = new AttributionBridge();
+        bridge.setApplicationId(applicationId);
+        bridge.setLoanId(loanId);
+        bridge.setResolvedAt(OffsetDateTime.parse("2026-04-18T10:00:00Z"));
+        return bridge;
+    }
+}

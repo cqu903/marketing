@@ -6,8 +6,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.acquisition.domain.recommendations.Recommendation;
+import com.company.acquisition.domain.signals.KeywordMaster;
+import com.company.acquisition.domain.signals.MarketSignal;
+import com.company.acquisition.repository.KeywordMasterRepository;
+import com.company.acquisition.repository.MarketSignalRepository;
 import com.company.acquisition.repository.RecommendationRepository;
+import com.company.acquisition.service.RecommendationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -18,9 +25,17 @@ class GenerateRecommendationsJobTest {
     @Test
     void generateDailyPersistsGeneratedRecommendations() {
         RecommendationRepository recommendationRepository = Mockito.mock(RecommendationRepository.class);
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         when(recommendationRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(marketSignalRepository.findAll()).thenReturn(List.of(risingMarketSignal()));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster()));
 
-        GenerateRecommendationsJob job = new GenerateRecommendationsJob(recommendationRepository, new ObjectMapper());
+        GenerateRecommendationsJob job = new GenerateRecommendationsJob(
+                recommendationRepository,
+                new RecommendationService(marketSignalRepository, keywordMasterRepository, new ObjectMapper())
+        );
 
         job.generateDaily();
 
@@ -33,5 +48,27 @@ class GenerateRecommendationsJobTest {
         assertThat(recommendation.getActionType()).isEqualTo("raise_bid");
         assertThat(recommendation.getStatus()).isEqualTo("generated");
         assertThat(recommendation.getReasonCodesJson()).contains("trend_rising");
+    }
+
+    private static MarketSignal risingMarketSignal() {
+        MarketSignal signal = new MarketSignal();
+        signal.setSignalDate(LocalDate.of(2026, 4, 18));
+        signal.setChannel("google");
+        signal.setKeywordId("loan app");
+        signal.setSpend(BigDecimal.valueOf(2500));
+        signal.setImpressions(120);
+        signal.setClicks(60);
+        signal.setMetricsJson("{\"trend_direction\":\"rising\",\"attributed_funding_count\":2}");
+        return signal;
+    }
+
+    private static KeywordMaster keywordMaster() {
+        KeywordMaster keywordMaster = new KeywordMaster();
+        keywordMaster.setKeywordId("loan app");
+        keywordMaster.setKeywordText("loan app");
+        keywordMaster.setChannel("google");
+        keywordMaster.setIntentCategory("generic");
+        keywordMaster.setActive(true);
+        return keywordMaster;
     }
 }

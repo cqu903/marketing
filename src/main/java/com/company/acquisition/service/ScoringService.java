@@ -32,7 +32,15 @@ public final class ScoringService {
         ) / 2.0;
 
         boolean eligible = constraints.getOrDefault("predicted_cpa", Double.MAX_VALUE)
-                <= constraints.getOrDefault("cpa_ceiling", 0.0);
+                <= constraints.getOrDefault("cpa_ceiling", 0.0)
+                && constraints.getOrDefault("daily_budget_spent", 0.0)
+                <= constraints.getOrDefault("daily_budget_cap", Double.MAX_VALUE)
+                && constraints.getOrDefault("monthly_budget_spent", 0.0)
+                <= constraints.getOrDefault("monthly_budget_cap", Double.MAX_VALUE)
+                && !(
+                        constraints.getOrDefault("keyword_class_competitor", 0.0) > 0.0
+                                && constraints.getOrDefault("competitor_enabled", 1.0) <= 0.0
+                );
 
         double finalScore = eligible ? qualityScore * opportunityScore : 0.0;
 

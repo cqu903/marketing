@@ -1,14 +1,57 @@
 package com.company.acquisition.service;
 
-import java.util.HashMap;
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.AttributionBridgeRepository;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
 
-public final class SignalService {
+@Service
+public class SignalService {
 
-    private SignalService() {
+    public record KeywordSignalResult(
+            String channel,
+            String keywordKey,
+            Map<String, Object> payload,
+            long touchpoints,
+            long attributedFundingCount
+    ) {
+    }
+
+    private final AcquisitionTouchpointRepository touchpointRepository;
+    private final AttributionBridgeRepository attributionBridgeRepository;
+
+    public SignalService(
+            AcquisitionTouchpointRepository touchpointRepository,
+            AttributionBridgeRepository attributionBridgeRepository
+    ) {
+        this.touchpointRepository = touchpointRepository;
+        this.attributionBridgeRepository = attributionBridgeRepository;
+    }
+
+    public List<KeywordSignalResult> buildKeywordSignals() {
+        List<AcquisitionTouchpoint> touchpoints = touchpointRepository.findAll();
+        Map<String, Long> fundingByApplicationId = attributionBridgeRepository.findAll().stream()
+                .filter(bridge -> bridge.getApplicationId() != null && bridge.getLoanId() != null)
+                .collect(Collectors.groupingBy(bridge -> bridge.getApplicationId(), Collectors.counting()));
+
+        return touchpoints.stream()
+                .filter(touchpoint -> touchpoint.getKeywordTextSnapshot() != null)
+                .collect(Collectors.groupingBy(
+                        touchpoint -> normalizeKeyword(touchpoint.getKeywordTextSnapshot()),
+                        java.util.LinkedHashMap::new,
+                        Collectors.toList()
+                ))
+                .entrySet()
+                .stream()
+                .filter(entry -> !entry.getKey().isBlank())
+                .map(entry -> toKeywordSignal(entry.getKey(), entry.getValue(), fundingByApplicationId))
+                .toList();
     }
 
     public static String normalizeKeyword(String text) {
@@ -47,5 +90,30 @@ public final class SignalService {
         signal.put("keyword_count", normalizedKeywords.size());
         signal.put("keywords", normalizedKeywords);
         return signal;
+    }
+
+    private KeywordSignalResult toKeywordSignal(
+            String keywordKey,
+            List<AcquisitionTouchpoint> touchpoints,
+            Map<String, Long> fundingByApplicationId
+    ) {
+        List<Integer> history = java.util.stream.IntStream.rangeClosed(1, touchpoints.size())
+                .boxed()
+                .toList();
+        Map<String, Object> payload = new HashMap<>(computeKeywordTrendSignal(keywordKey, history));
+        long attributedFundingCount = touchpoints.stream()
+                .map(AcquisitionTouchpoint::getApplicationId)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(applicationId -> fundingByApplicationId.getOrDefault(applicationId, 0L))
+                .sum();
+        payload.put("attributed_funding_count", Math.toIntExact(attributedFundingCount));
+
+        return new KeywordSignalResult(
+                touchpoints.getFirst().getChannel(),
+                keywordKey,
+                Map.copyOf(payload),
+                touchpoints.size(),
+                attributedFundingCount
+        );
     }
 }

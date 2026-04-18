@@ -2,8 +2,8 @@ package com.company.acquisition.jobs;
 
 import com.company.acquisition.domain.recommendations.Recommendation;
 import com.company.acquisition.repository.RecommendationRepository;
+import com.company.acquisition.service.JobRunService;
 import com.company.acquisition.service.RecommendationService;
-import com.company.acquisition.service.ScoringService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -17,27 +17,36 @@ public class GenerateRecommendationsJob {
 
     private static volatile List<RecommendationService.RecommendationResult> latestRecommendations = List.of();
     private final RecommendationRepository recommendationRepository;
-    private final ObjectMapper objectMapper;
+    private final RecommendationService recommendationService;
+    private final JobRunService jobRunService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public GenerateRecommendationsJob(
             RecommendationRepository recommendationRepository,
-            ObjectMapper objectMapper
+            RecommendationService recommendationService,
+            JobRunService jobRunService
     ) {
         this.recommendationRepository = recommendationRepository;
-        this.objectMapper = objectMapper;
+        this.recommendationService = recommendationService;
+        this.jobRunService = jobRunService;
+    }
+
+    public GenerateRecommendationsJob(
+            RecommendationRepository recommendationRepository,
+            RecommendationService recommendationService
+    ) {
+        this(recommendationRepository, recommendationService, null);
     }
 
     @Scheduled(cron = "${acquisition.recommendations.cron:0 0 8 * * *}")
     public void generateDaily() {
-        latestRecommendations = List.of(
-                RecommendationService.generateRecommendation(
-                        "google",
-                        "loan app",
-                        new ScoringService.ScoreResult(0.7, 0.6, 0.42, true),
-                        Map.of("trend_direction", "rising", "competition_pressure", "medium")
-                )
-        );
-        recommendationRepository.saveAll(latestRecommendations.stream().map(this::toEntity).toList());
+        latestRecommendations = recommendationService.generateDailyRecommendations();
+        if (!latestRecommendations.isEmpty()) {
+            recommendationRepository.saveAll(latestRecommendations.stream().map(this::toEntity).toList());
+        }
+        if (jobRunService != null) {
+            jobRunService.recordSuccess("generate-recommendations", latestRecommendations.size(), Map.of());
+        }
     }
 
     public static List<RecommendationService.RecommendationResult> latestRecommendations() {
