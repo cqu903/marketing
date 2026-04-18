@@ -5,9 +5,12 @@
   "scripts": {
     "dev": "max dev",
     "build": "max build",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "tsc --noEmit",
+    "lint": "npm run lint:ts && npm run lint:styles",
+    "lint:ts": "eslint \"config/**/*.ts\" \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\"",
+    "lint:styles": "stylelint \"src/**/*.less\"",
     "playwright": "playwright test"
   },
   "dependencies": {
@@ -27,7 +30,13 @@
     "@types/node": "^22.10.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@typescript-eslint/eslint-plugin": "^5.62.0",
+    "@typescript-eslint/parser": "^5.62.0",
+    "eslint": "^8.35.0",
     "jsdom": "^25.0.1",
+    "postcss-less": "^6.0.0",
+    "stylelint": "^14.8.2",
+    "stylelint-config-standard": "^25.0.0",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
   }
