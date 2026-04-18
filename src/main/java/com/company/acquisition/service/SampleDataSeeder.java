@@ -26,8 +26,8 @@ public class SampleDataSeeder {
     public void seedIfEmpty() {
         if (keywordMasterRepository.count() == 0) {
             keywordMasterRepository.saveAll(List.of(
-                    keyword("loan app", "loan app", "google", "generic"),
-                    keyword("brand term", "brand term", "apple_search_ads", "brand")
+                    keyword("loan app", "loan app", "google", "generic", "lending", "web-generic", "web", "priority"),
+                    keyword("brand term", "brand term", "apple_search_ads", "brand", "brand", "app-defense", "app", "watchlist")
             ));
         }
 
@@ -39,12 +39,28 @@ public class SampleDataSeeder {
         }
     }
 
-    private KeywordMaster keyword(String keywordId, String keywordText, String channel, String intentCategory) {
+    private KeywordMaster keyword(
+            String keywordId,
+            String keywordText,
+            String channel,
+            String intentCategory,
+            String theme,
+            String keywordCluster,
+            String channelApplicability,
+            String status
+    ) {
         KeywordMaster keywordMaster = new KeywordMaster();
         keywordMaster.setKeywordId(keywordId);
         keywordMaster.setKeywordText(keywordText);
+        keywordMaster.setNormalizedKeyword(SignalService.normalizeKeyword(keywordText));
+        keywordMaster.setRawKeywordText(keywordText);
         keywordMaster.setChannel(channel);
         keywordMaster.setIntentCategory(intentCategory);
+        keywordMaster.setIntentType(intentCategory);
+        keywordMaster.setTheme(theme);
+        keywordMaster.setKeywordCluster(keywordCluster);
+        keywordMaster.setChannelApplicability(channelApplicability);
+        keywordMaster.setStatus(status);
         keywordMaster.setActive(true);
         keywordMaster.setFirstSeenAt(OffsetDateTime.now().minusDays(1));
         keywordMaster.setLastSeenAt(OffsetDateTime.now());

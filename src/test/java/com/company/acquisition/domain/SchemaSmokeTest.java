@@ -159,9 +159,33 @@ class SchemaSmokeTest {
     void enumLikeColumnsUseExplicitLengthsAndNullability() throws Exception {
         assertColumnShape(FunnelEvent.class, "eventType", false, 64);
         assertColumnShape(KeywordMaster.class, "intentCategory", true, 64);
+        assertColumnShape(KeywordMaster.class, "intentType", true, 64);
+        assertColumnShape(KeywordMaster.class, "status", false, 64);
         assertColumnShape(Recommendation.class, "actionType", false, 64);
         assertColumnShape(Recommendation.class, "status", false, 32);
         assertColumnShape(RecommendationFeedback.class, "decision", false, 64);
+    }
+
+    @Test
+    void keywordMasterExpansionMigrationAddsV1KeywordLibraryColumns() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V8__expand_keyword_master.sql"));
+
+        assertThat(sql).contains("ALTER TABLE keyword_master");
+        assertThat(sql).contains("normalized_keyword");
+        assertThat(sql).contains("raw_keyword_text");
+        assertThat(sql).contains("intent_type");
+        assertThat(sql).contains("theme");
+        assertThat(sql).contains("keyword_cluster");
+        assertThat(sql).contains("channel_applicability");
+        assertThat(sql).contains("status");
+
+        assertColumnName(KeywordMaster.class, "normalizedKeyword", "normalized_keyword");
+        assertColumnName(KeywordMaster.class, "rawKeywordText", "raw_keyword_text");
+        assertColumnName(KeywordMaster.class, "intentType", "intent_type");
+        assertColumnName(KeywordMaster.class, "theme", "theme");
+        assertColumnName(KeywordMaster.class, "keywordCluster", "keyword_cluster");
+        assertColumnName(KeywordMaster.class, "channelApplicability", "channel_applicability");
+        assertColumnName(KeywordMaster.class, "status", "status");
     }
 
     @Test
