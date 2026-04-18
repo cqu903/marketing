@@ -41,18 +41,49 @@ class PersistedSignalServiceTest {
         assertThat(result.impressions()).isEqualTo(220L);
         assertThat(result.clicks()).isEqualTo(17L);
         assertThat(result.payload()).containsEntry("signal_type", "keyword_trend_signal");
-        assertThat(result.payload()).containsEntry("trend_direction", "rising");
+        assertThat(result.payload()).containsEntry("history", List.of(2));
+        assertThat(result.payload()).containsEntry("trend_direction", "flat");
         assertThat(result.payload()).containsEntry("attributed_funding_count", 2);
         assertThat(result.payload()).containsEntry("platform_impressions", 220L);
         assertThat(result.payload()).containsEntry("platform_clicks", 17L);
     }
 
+    @Test
+    void buildKeywordSignalsUsesStoredTouchTimeSeriesInsteadOfSyntheticHistory() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        SignalService signalService = new SignalService(touchpointRepository, attributionBridgeRepository);
+
+        Mockito.when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", "Loan App", "app-1", "2026-04-16T08:00:00Z"),
+                touchpoint("google", "loan app", "app-2", "2026-04-18T08:00:00Z"),
+                touchpoint("google", "loan app", "app-3", "2026-04-18T09:00:00Z"),
+                touchpoint("google", "loan app", "app-4", "2026-04-18T10:00:00Z")
+        ));
+        Mockito.when(attributionBridgeRepository.findAll()).thenReturn(List.of());
+
+        List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().payload()).containsEntry("history", List.of(1, 3));
+        assertThat(results.getFirst().payload()).containsEntry("trend_direction", "rising");
+    }
+
     private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String applicationId) {
+        return touchpoint(channel, keyword, applicationId, "2026-04-18T08:00:00Z");
+    }
+
+    private static AcquisitionTouchpoint touchpoint(
+            String channel,
+            String keyword,
+            String applicationId,
+            String touchTime
+    ) {
         AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
         touchpoint.setChannel(channel);
         touchpoint.setKeywordTextSnapshot(keyword);
         touchpoint.setApplicationId(applicationId);
-        touchpoint.setTouchTime(OffsetDateTime.parse("2026-04-18T08:00:00Z"));
+        touchpoint.setTouchTime(OffsetDateTime.parse(touchTime));
         if ("app-1".equals(applicationId)) {
             touchpoint.setPlatformSpend(new BigDecimal("10.50"));
             touchpoint.setPlatformImpressions(100L);

@@ -104,8 +104,16 @@ public class SignalService {
             List<AcquisitionTouchpoint> touchpoints,
             Map<String, Long> fundingByApplicationId
     ) {
-        List<Integer> history = java.util.stream.IntStream.rangeClosed(1, touchpoints.size())
-                .boxed()
+        List<Integer> history = touchpoints.stream()
+                .filter(touchpoint -> touchpoint.getTouchTime() != null)
+                .collect(Collectors.groupingBy(
+                        touchpoint -> touchpoint.getTouchTime().toLocalDate(),
+                        java.util.TreeMap::new,
+                        Collectors.counting()
+                ))
+                .values()
+                .stream()
+                .map(Math::toIntExact)
                 .toList();
         Map<String, Object> payload = new HashMap<>(computeKeywordTrendSignal(keywordKey, history));
         long attributedFundingCount = touchpoints.stream()

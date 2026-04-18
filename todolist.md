@@ -71,7 +71,7 @@
 - `src/main/java/com/company/acquisition/service/SampleDataSeeder.java` 仍在用极少量样例关键词做演示。
 
 ### 5. 信号层升级：补齐趋势、竞价环境、竞品变化、漏斗质量信号
-- [ ] 重构 `SignalService`，让市场信号来自真实入库数据，而不是按 touchpoint 数量生成伪 history。
+- [x] 重构 `SignalService`，让市场信号来自真实入库数据，而不是按 touchpoint 数量生成伪 history。
 - [ ] 补齐并持久化以下信号族：`keyword_trend_signal`、`auction_signal`、`competitor_signal`，必要时预留 `aggregator_signal` 扩展位。
 - [ ] 增加阶段质量信号：registration、application、approval、funding 四层的转化表现与质量分层。
 - [ ] 增加 cost pressure、share opportunity、demand trajectory、channel fit 等决策所需信号。
