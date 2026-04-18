@@ -1,7 +1,3 @@
-import { PageContainer } from '@ant-design/pro-components';
-
-const RecommendationsPage = () => {
-  return <PageContainer title="Recommendations" />;
-};
+const RecommendationsPage = () => <div>Recommendations</div>;
 
 export default RecommendationsPage;

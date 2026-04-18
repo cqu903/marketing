@@ -1,7 +1,3 @@
-import { PageContainer } from '@ant-design/pro-components';
-
-const AnomaliesPage = () => {
-  return <PageContainer title="Anomalies" />;
-};
+const AnomaliesPage = () => <div>Anomalies</div>;
 
 export default AnomaliesPage;

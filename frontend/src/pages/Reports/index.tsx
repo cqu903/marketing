@@ -1,7 +1,3 @@
-import { PageContainer } from '@ant-design/pro-components';
-
-const ReportsPage = () => {
-  return <PageContainer title="Reports" />;
-};
+const ReportsPage = () => <div>Reports</div>;
 
 export default ReportsPage;
