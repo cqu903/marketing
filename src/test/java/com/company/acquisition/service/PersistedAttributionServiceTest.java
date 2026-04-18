@@ -160,6 +160,156 @@ class PersistedAttributionServiceTest {
     }
 
     @Test
+    void buildAndPersistBridgesResolvesMultipleTouchpointsAcrossApplicationsUsingStrongestAvailableIds() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        when(attributionBridgeRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        AttributionService attributionService = new AttributionService(
+                touchpointRepository,
+                funnelEventRepository,
+                attributionBridgeRepository,
+                new ObjectMapper()
+        );
+
+        AcquisitionTouchpoint clickMatchedTouchpoint = storedTouchpoint(11L, "user-77", null);
+        clickMatchedTouchpoint.setClickIdentifier("click-app-1");
+        AcquisitionTouchpoint applicationMatchedTouchpoint = storedTouchpoint(12L, "user-77", "app-2");
+        applicationMatchedTouchpoint.setClickIdentifier("click-app-2");
+
+        when(touchpointRepository.findAll()).thenReturn(List.of(clickMatchedTouchpoint, applicationMatchedTouchpoint));
+        when(funnelEventRepository.findAll()).thenReturn(List.of(
+                storedEventWithPayload(
+                        31L,
+                        "application_submitted",
+                        "2026-04-18T10:00:00Z",
+                        "user-77",
+                        "app-1",
+                        null,
+                        "{\"event_type\":\"application_submitted\",\"click_identifier\":\"click-app-1\"}"
+                ),
+                storedFundingEvent(32L, "user-77", "app-2", "loan-2")
+        ));
+
+        attributionService.buildAndPersistBridges();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AttributionBridge>> saved = ArgumentCaptor.forClass(List.class);
+        verify(attributionBridgeRepository).saveAll(saved.capture());
+
+        assertThat(saved.getValue()).hasSize(2);
+        assertThat(saved.getValue())
+                .extracting(AttributionBridge::getTouchpointId, AttributionBridge::getFunnelEventId, AttributionBridge::getApplicationId)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(11L, 31L, "app-1"),
+                        org.assertj.core.groups.Tuple.tuple(12L, 32L, "app-2")
+                );
+    }
+
+    @Test
+    void buildAndPersistBridgesMatchesLateArrivingLoanEventWhenOnlyLoanIdRemains() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        when(attributionBridgeRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        AttributionService attributionService = new AttributionService(
+                touchpointRepository,
+                funnelEventRepository,
+                attributionBridgeRepository,
+                new ObjectMapper()
+        );
+
+        AcquisitionTouchpoint touchpoint = storedTouchpoint(11L, null, null);
+        touchpoint.setRawPayloadJson("{\"loan_id\":\"loan-late-1\"}");
+
+        when(touchpointRepository.findAll()).thenReturn(List.of(touchpoint));
+        when(funnelEventRepository.findAll()).thenReturn(List.of(
+                storedEventWithPayload(
+                        41L,
+                        "approval_passed",
+                        "2026-04-18T09:00:00Z",
+                        "user-late-1",
+                        "app-late-1",
+                        null,
+                        "{\"event_type\":\"approval_passed\"}"
+                ),
+                storedEventWithPayload(
+                        42L,
+                        "funding_disbursed",
+                        "2026-04-18T13:00:00Z",
+                        null,
+                        null,
+                        "loan-late-1",
+                        "{\"event_type\":\"funding_disbursed\",\"loan_id\":\"loan-late-1\"}"
+                )
+        ));
+
+        attributionService.buildAndPersistBridges();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AttributionBridge>> saved = ArgumentCaptor.forClass(List.class);
+        verify(attributionBridgeRepository).saveAll(saved.capture());
+
+        assertThat(saved.getValue()).hasSize(1);
+        AttributionBridge bridge = saved.getValue().getFirst();
+        assertThat(bridge.getTouchpointId()).isEqualTo(11L);
+        assertThat(bridge.getFunnelEventId()).isEqualTo(42L);
+        assertThat(bridge.getLoanId()).isEqualTo("loan-late-1");
+        assertThat(bridge.getApplicationId()).isNull();
+    }
+
+    @Test
+    void buildAndPersistBridgesPrefersDirectClickIdentifierMatchOverConflictingApplicationOnlyMatch() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        when(attributionBridgeRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        AttributionService attributionService = new AttributionService(
+                touchpointRepository,
+                funnelEventRepository,
+                attributionBridgeRepository,
+                new ObjectMapper()
+        );
+
+        AcquisitionTouchpoint touchpoint = storedTouchpoint(11L, "user-conflict-1", "app-conflict-1");
+        touchpoint.setClickIdentifier("click-direct-1");
+
+        when(touchpointRepository.findAll()).thenReturn(List.of(touchpoint));
+        when(funnelEventRepository.findAll()).thenReturn(List.of(
+                storedEventWithPayload(
+                        51L,
+                        "application_submitted",
+                        "2026-04-18T10:00:00Z",
+                        "user-conflict-1",
+                        "app-conflict-2",
+                        null,
+                        "{\"event_type\":\"application_submitted\",\"click_identifier\":\"click-direct-1\"}"
+                ),
+                storedEventWithPayload(
+                        52L,
+                        "application_submitted",
+                        "2026-04-18T11:00:00Z",
+                        "user-conflict-1",
+                        "app-conflict-1",
+                        null,
+                        "{\"event_type\":\"application_submitted\"}"
+                )
+        ));
+
+        attributionService.buildAndPersistBridges();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AttributionBridge>> saved = ArgumentCaptor.forClass(List.class);
+        verify(attributionBridgeRepository).saveAll(saved.capture());
+
+        assertThat(saved.getValue()).hasSize(1);
+        AttributionBridge bridge = saved.getValue().getFirst();
+        assertThat(bridge.getFunnelEventId()).isEqualTo(51L);
+        assertThat(bridge.getApplicationId()).isEqualTo("app-conflict-2");
+        assertThat(bridge.getInternalAttributionJson()).contains("platform_strong_business_weak");
+    }
+
+    @Test
     void findBridgeDrilldownFiltersBySourceAndReturnsSourceDimensions() throws Exception {
         AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
         FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);

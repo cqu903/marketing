@@ -236,20 +236,20 @@ public class AttributionService {
         IdentifierSet eventIdentifiers = identifiersFor(event);
         int score = 0;
 
-        if (sameValue(touchpointIdentifiers.applicationId(), eventIdentifiers.applicationId())) {
-            score += 100;
-        }
         if (sameValue(touchpointIdentifiers.loanId(), eventIdentifiers.loanId())) {
-            score += 90;
+            score += 110;
         }
         if (sameValue(touchpointIdentifiers.clickIdentifier(), eventIdentifiers.clickIdentifier())) {
-            score += 80;
+            score += 120;
         }
         if (sameValue(touchpointIdentifiers.attributionToken(), eventIdentifiers.attributionToken())) {
-            score += 75;
+            score += 115;
         }
         if (sameValue(touchpointIdentifiers.referrer(), eventIdentifiers.referrer())) {
-            score += 70;
+            score += 110;
+        }
+        if (sameValue(touchpointIdentifiers.applicationId(), eventIdentifiers.applicationId())) {
+            score += 90;
         }
         if (sameValue(touchpointIdentifiers.userId(), eventIdentifiers.userId())) {
             score += 40;
