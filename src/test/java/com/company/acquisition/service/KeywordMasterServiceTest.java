@@ -1,0 +1,126 @@
+package com.company.acquisition.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.domain.signals.KeywordMaster;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.KeywordMasterRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+
+class KeywordMasterServiceTest {
+
+    @Test
+    void refreshFromTouchpointsCreatesDeduplicatedKeywordMastersWithClassification() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", " Brand-Term ", "2026-04-18T08:00:00Z"),
+                touchpoint("meta", "brand term", "2026-04-18T09:00:00Z"),
+                touchpoint("google", "Loan App", "2026-04-18T10:00:00Z"),
+                touchpoint("google_play", "loan-app", "2026-04-18T11:00:00Z")
+        ));
+        when(keywordMasterRepository.findByNormalizedKeyword("brand term")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("loan app")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        KeywordMasterService service = new KeywordMasterService(
+                touchpointRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        service.refreshFromTouchpoints();
+
+        ArgumentCaptor<List<KeywordMaster>> captor = ArgumentCaptor.forClass(List.class);
+        verify(keywordMasterRepository).saveAll(captor.capture());
+        assertThat(captor.getValue())
+                .extracting(
+                        KeywordMaster::getNormalizedKeyword,
+                        KeywordMaster::getIntentCategory,
+                        KeywordMaster::getIntentType,
+                        KeywordMaster::getTheme,
+                        KeywordMaster::getKeywordCluster,
+                        KeywordMaster::getChannelApplicability
+                )
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "brand term",
+                                "brand",
+                                "brand_defense",
+                                "brand",
+                                "brand-core",
+                                "web"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "loan app",
+                                "generic",
+                                "high_intent_generic",
+                                "lending",
+                                "generic-high-intent",
+                                "web_and_app"
+                        )
+                );
+    }
+
+    @Test
+    void refreshFromTouchpointsUpdatesExistingKeywordMasterInsteadOfDuplicatingIt() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        KeywordMaster existing = new KeywordMaster();
+        existing.setKeywordId("loan app");
+        existing.setKeywordText("loan app");
+        existing.setNormalizedKeyword("loan app");
+        existing.setRawKeywordText("loan app");
+        existing.setChannel("google");
+        existing.setIntentCategory("generic");
+        existing.setIntentType("high_intent_generic");
+        existing.setTheme("lending");
+        existing.setKeywordCluster("generic-high-intent");
+        existing.setChannelApplicability("web");
+        existing.setStatus("active");
+        existing.setActive(true);
+        existing.setFirstSeenAt(OffsetDateTime.parse("2026-04-17T08:00:00Z"));
+        existing.setLastSeenAt(OffsetDateTime.parse("2026-04-17T08:00:00Z"));
+
+        when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google_play", " Loan App ", "2026-04-18T12:00:00Z")
+        ));
+        when(keywordMasterRepository.findByNormalizedKeyword("loan app")).thenReturn(Optional.of(existing));
+        when(keywordMasterRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        KeywordMasterService service = new KeywordMasterService(
+                touchpointRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        service.refreshFromTouchpoints();
+
+        ArgumentCaptor<List<KeywordMaster>> captor = ArgumentCaptor.forClass(List.class);
+        verify(keywordMasterRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).hasSize(1);
+        KeywordMaster saved = captor.getValue().getFirst();
+        assertThat(saved).isSameAs(existing);
+        assertThat(saved.getChannelApplicability()).isEqualTo("web_and_app");
+        assertThat(saved.getLastSeenAt()).isEqualTo(OffsetDateTime.parse("2026-04-18T12:00:00Z"));
+    }
+
+    private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String touchTime) {
+        AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
+        touchpoint.setChannel(channel);
+        touchpoint.setKeywordId(keyword);
+        touchpoint.setKeywordTextSnapshot(keyword);
+        touchpoint.setTouchTime(OffsetDateTime.parse(touchTime));
+        return touchpoint;
+    }
+}

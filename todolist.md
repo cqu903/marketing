@@ -61,7 +61,7 @@
 
 ### 4. 关键词资产库补全，真正落地 keyword master
 - [x] 扩展 `KeywordMaster` 字段，补齐设计文档中的 `normalized_keyword`、`raw_keyword_text`、`intent_type`、`theme/cluster`、`channel_applicability`、`status` 等核心属性。
-- [ ] 建立关键词标准化、去重、归组、意图分类流程，而不是当前只在 `SignalService.normalizeKeyword()` 里做字符串 lower-case。
+- [x] 建立关键词标准化、去重、归组、意图分类流程，而不是当前只在 `SignalService.normalizeKeyword()` 里做字符串 lower-case。
 - [ ] 建立品牌词、防御词、竞品词、通用高意图词、探索长尾词等关键词分类规则。
 - [ ] 建立 watchlist / priority / experimental / negative candidate 状态管理。
 - [ ] 让推荐、约束、异常检测都直接消费 keyword master 的分类与状态，而不是临时拼装 keyword class。

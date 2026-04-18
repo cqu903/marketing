@@ -3,6 +3,7 @@ package com.company.acquisition.jobs;
 import com.company.acquisition.domain.signals.MarketSignal;
 import com.company.acquisition.repository.MarketSignalRepository;
 import com.company.acquisition.service.JobRunService;
+import com.company.acquisition.service.KeywordMasterService;
 import com.company.acquisition.service.SignalService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,16 +21,20 @@ public class BuildSignalsJob {
     private static volatile Map<String, Object> latestSignalSnapshot = Map.of();
     private final MarketSignalRepository marketSignalRepository;
     private final SignalService signalService;
+    private final KeywordMasterService keywordMasterService;
     private final JobRunService jobRunService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Autowired
     public BuildSignalsJob(
             MarketSignalRepository marketSignalRepository,
             SignalService signalService,
+            KeywordMasterService keywordMasterService,
             JobRunService jobRunService
     ) {
         this.marketSignalRepository = marketSignalRepository;
         this.signalService = signalService;
+        this.keywordMasterService = keywordMasterService;
         this.jobRunService = jobRunService;
     }
 
@@ -36,11 +42,22 @@ public class BuildSignalsJob {
             MarketSignalRepository marketSignalRepository,
             SignalService signalService
     ) {
-        this(marketSignalRepository, signalService, null);
+        this(marketSignalRepository, signalService, null, null);
+    }
+
+    public BuildSignalsJob(
+            MarketSignalRepository marketSignalRepository,
+            SignalService signalService,
+            KeywordMasterService keywordMasterService
+    ) {
+        this(marketSignalRepository, signalService, keywordMasterService, null);
     }
 
     @Scheduled(cron = "${acquisition.signals.cron:0 0 * * * *}")
     public void buildSignals() {
+        if (keywordMasterService != null) {
+            keywordMasterService.refreshFromTouchpoints();
+        }
         List<SignalService.KeywordSignalResult> signals = signalService.buildKeywordSignals();
         latestSignalSnapshot = signals.stream()
                 .collect(Collectors.toMap(

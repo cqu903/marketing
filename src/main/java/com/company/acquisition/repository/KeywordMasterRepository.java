@@ -9,4 +9,6 @@ import org.springframework.stereotype.Repository;
 public interface KeywordMasterRepository extends JpaRepository<KeywordMaster, Long> {
 
     Optional<KeywordMaster> findByKeywordId(String keywordId);
+
+    Optional<KeywordMaster> findByNormalizedKeyword(String normalizedKeyword);
 }

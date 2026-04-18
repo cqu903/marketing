@@ -47,6 +47,12 @@ class SignalServiceTest {
     }
 
     @Test
+    void normalizeKeywordStripsPunctuationAndNormalizesWhitespace() {
+        assertThat(SignalService.normalizeKeyword("  LOAN-App / Instant??  "))
+                .isEqualTo("loan app instant");
+    }
+
+    @Test
     void computeCompetitorSignalHandlesNullKeywords() {
         var signal = SignalService.computeCompetitorSignal(
                 "competitor_x",

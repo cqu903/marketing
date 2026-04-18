@@ -62,7 +62,10 @@ public class SignalService {
         if (text == null) {
             return "";
         }
-        return text.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return text.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{IsAlphabetic}\\p{IsDigit}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
     }
 
     public static Map<String, Object> computeKeywordTrendSignal(String keyword, List<Integer> history) {
