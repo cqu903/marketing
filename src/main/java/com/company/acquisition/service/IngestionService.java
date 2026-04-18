@@ -10,9 +10,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
@@ -107,6 +111,7 @@ public class IngestionService {
         normalized.addAll(normalizeRows("meta", metaAdsClient.fetchRows()));
         normalized.addAll(normalizeRows("apple_search_ads", appleSearchAdsClient.fetchRows()));
         normalized.addAll(normalizeRows("google_play", googlePlayClient.fetchRows()));
+        normalized = filterNewTouchpoints(normalized);
 
         if (!normalized.isEmpty()) {
             touchpointRepository.saveAll(normalized);
@@ -115,6 +120,7 @@ public class IngestionService {
 
     public void ingestGoogle() {
         List<AcquisitionTouchpoint> normalized = normalizeRows("google", googleAdsClient.fetchRows());
+        normalized = filterNewTouchpoints(normalized);
 
         if (!normalized.isEmpty()) {
             touchpointRepository.saveAll(normalized);
@@ -129,6 +135,25 @@ public class IngestionService {
         return rows.stream()
                 .map(row -> normalizeRow(channel, row))
                 .collect(Collectors.toList());
+    }
+
+    private List<AcquisitionTouchpoint> filterNewTouchpoints(List<AcquisitionTouchpoint> normalized) {
+        Map<String, AcquisitionTouchpoint> deduplicated = new LinkedHashMap<>();
+        for (AcquisitionTouchpoint touchpoint : normalized) {
+            deduplicated.putIfAbsent(touchpoint.getIngestionFingerprint(), touchpoint);
+        }
+
+        Set<String> fingerprints = new LinkedHashSet<>(deduplicated.keySet());
+        if (fingerprints.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> existingFingerprints = Optional.ofNullable(
+                touchpointRepository.findExistingIngestionFingerprints(fingerprints)
+        ).orElse(Set.of());
+        return deduplicated.values().stream()
+                .filter(touchpoint -> !existingFingerprints.contains(touchpoint.getIngestionFingerprint()))
+                .toList();
     }
 
     private AcquisitionTouchpoint normalizeRow(String channel, Map<String, String> row) {
@@ -147,7 +172,26 @@ public class IngestionService {
         touchpoint.setKeywordTextSnapshot(fieldMapping.read(row, fieldMapping.keywordTextKeys()));
         touchpoint.setTouchTime(OffsetDateTime.parse(fieldMapping.readRequired(row, fieldMapping.touchTimeKeys(), "touch_time")));
         touchpoint.setRawPayloadJson(toJson(row));
+        touchpoint.setIngestionFingerprint(buildIngestionFingerprint(touchpoint));
         return touchpoint;
+    }
+
+    static String buildIngestionFingerprint(AcquisitionTouchpoint touchpoint) {
+        return String.join(
+                "|",
+                valueOrEmpty(touchpoint.getChannel()),
+                valueOrEmpty(touchpoint.getCampaignId()),
+                valueOrEmpty(touchpoint.getAdGroupId()),
+                valueOrEmpty(touchpoint.getKeywordId()),
+                valueOrEmpty(touchpoint.getCreativeId()),
+                valueOrEmpty(touchpoint.getClickIdentifier()),
+                valueOrEmpty(touchpoint.getAttributionToken()),
+                Objects.requireNonNull(touchpoint.getTouchTime(), "touchTime is required").toString()
+        );
+    }
+
+    private static String valueOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private String toJson(Map<String, String> row) {

@@ -61,6 +61,9 @@ public class AcquisitionTouchpoint {
     @Column(name = "raw_payload_json", columnDefinition = "json")
     private String rawPayloadJson;
 
+    @Column(name = "ingestion_fingerprint", nullable = false, length = 512)
+    private String ingestionFingerprint;
+
     public Long getId() {
         return id;
     }
@@ -187,5 +190,13 @@ public class AcquisitionTouchpoint {
 
     public void setRawPayloadJson(String rawPayloadJson) {
         this.rawPayloadJson = rawPayloadJson;
+    }
+
+    public String getIngestionFingerprint() {
+        return ingestionFingerprint;
+    }
+
+    public void setIngestionFingerprint(String ingestionFingerprint) {
+        this.ingestionFingerprint = ingestionFingerprint;
     }
 }

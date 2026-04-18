@@ -2,6 +2,8 @@ package com.company.acquisition.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -135,6 +138,61 @@ class IngestionServiceTest {
                         "a-campaign-text",
                         "p-campaign-text"
                 );
+    }
+
+    @Test
+    void ingestGoogleDropsDuplicateRowsWithinTheSameBatch() {
+        GoogleAdsClient googleAdsClient = Mockito.mock(GoogleAdsClient.class);
+        MetaAdsClient metaAdsClient = Mockito.mock(MetaAdsClient.class);
+        AppleSearchAdsClient appleSearchAdsClient = Mockito.mock(AppleSearchAdsClient.class);
+        GooglePlayClient googlePlayClient = Mockito.mock(GooglePlayClient.class);
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        IngestionService ingestionService = new IngestionService(
+                googleAdsClient,
+                metaAdsClient,
+                appleSearchAdsClient,
+                googlePlayClient,
+                touchpointRepository,
+                new ObjectMapper()
+        );
+
+        OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T10:30:00Z");
+        Map<String, String> duplicateRow = googleRow("dup-campaign", touchTime);
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(duplicateRow, duplicateRow));
+        when(touchpointRepository.findExistingIngestionFingerprints(anySet())).thenReturn(Set.of());
+        when(touchpointRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ingestionService.ingestGoogle();
+
+        ArgumentCaptor<List<AcquisitionTouchpoint>> saved = ArgumentCaptor.forClass(List.class);
+        verify(touchpointRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+    }
+
+    @Test
+    void ingestGoogleSkipsRowsThatWereAlreadyPersistedInPreviousRuns() {
+        GoogleAdsClient googleAdsClient = Mockito.mock(GoogleAdsClient.class);
+        MetaAdsClient metaAdsClient = Mockito.mock(MetaAdsClient.class);
+        AppleSearchAdsClient appleSearchAdsClient = Mockito.mock(AppleSearchAdsClient.class);
+        GooglePlayClient googlePlayClient = Mockito.mock(GooglePlayClient.class);
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        IngestionService ingestionService = new IngestionService(
+                googleAdsClient,
+                metaAdsClient,
+                appleSearchAdsClient,
+                googlePlayClient,
+                touchpointRepository,
+                new ObjectMapper()
+        );
+
+        OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T11:00:00Z");
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(googleRow("existing-campaign", touchTime)));
+        when(touchpointRepository.findExistingIngestionFingerprints(anySet()))
+                .thenReturn(Set.of("google|existing-campaign|existing-campaign-group|existing-campaign-keyword|existing-campaign-creative|existing-campaign-click|existing-campaign-token|2026-04-18T11:00Z"));
+
+        ingestionService.ingestGoogle();
+
+        verify(touchpointRepository, never()).saveAll(anyList());
     }
 
     private static Map<String, String> googleRow(String campaignId, OffsetDateTime touchTime) {

@@ -113,6 +113,17 @@ class SchemaSmokeTest {
     }
 
     @Test
+    void touchpointDedupMigrationAddsFingerprintColumnAndUniqueKey() throws IOException, Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V6__add_touchpoint_ingestion_fingerprint.sql"));
+
+        assertThat(sql).contains("ALTER TABLE acquisition_touchpoints");
+        assertThat(sql).contains("ingestion_fingerprint");
+        assertThat(sql).contains("UNIQUE KEY uk_touchpoints_ingestion_fingerprint");
+
+        assertColumnName(AcquisitionTouchpoint.class, "ingestionFingerprint", "ingestion_fingerprint");
+    }
+
+    @Test
     void anomalySchemaMigrationAddsAlertTable() throws IOException {
         String sql = Files.readString(Path.of("src/main/resources/db/migration/V3__add_anomaly_alerts.sql"));
 
