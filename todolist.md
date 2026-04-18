@@ -37,11 +37,11 @@
 - `src/main/java/com/company/acquisition/domain/acquisition/AcquisitionTouchpoint.java` 还不满足设计文档中的最小触点对象定义。
 
 ### 2. 内部业务漏斗接入从“默认快照”升级为真实业务事件流水
-- [ ] 将 `FunnelEventIngestionService` 从 `ingestDefaultSnapshot()` 的演示方式升级为可接收真实注册、申请、审批、放款事件的 ingestion 流程。
-- [ ] 明确并实现 registration / application submitted / approval passed / approval rejected / funding disbursed 等标准事件枚举与字段规范。
-- [ ] 补充业务属性字段或 payload 结构，确保漏斗事件不仅能记录发生，还能支持质量判断。
-- [ ] 增加按时间窗口增量拉取/写入能力，避免每次只写一组默认样例。
-- [ ] 增加查询能力，能直接回答“某个 user/application/loan 在什么时间经历了哪些业务事件”。
+- [x] 将 `FunnelEventIngestionService` 从 `ingestDefaultSnapshot()` 的演示方式升级为可接收真实注册、申请、审批、放款事件的 ingestion 流程。
+- [x] 明确并实现 registration / application submitted / approval passed / approval rejected / funding disbursed 等标准事件枚举与字段规范。
+- [x] 补充业务属性字段或 payload 结构，确保漏斗事件不仅能记录发生，还能支持质量判断。
+- [x] 增加按时间窗口增量拉取/写入能力，避免每次只写一组默认样例。
+- [x] 增加查询能力，能直接回答“某个 user/application/loan 在什么时间经历了哪些业务事件”。
 
 当前实现说明：
 - `src/main/java/com/company/acquisition/service/FunnelEventIngestionService.java` 现在仅写入一组硬编码默认事件。

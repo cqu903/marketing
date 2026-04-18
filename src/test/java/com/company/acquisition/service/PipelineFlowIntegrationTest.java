@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
+import com.company.acquisition.connectors.FunnelEventsClient;
 import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.domain.acquisition.AttributionBridge;
 import com.company.acquisition.domain.alerts.AnomalyAlert;
@@ -41,6 +42,7 @@ class PipelineFlowIntegrationTest {
         AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
         KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        FunnelEventsClient funnelEventsClient = Mockito.mock(FunnelEventsClient.class);
         AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         RecommendationRepository recommendationRepository = Mockito.mock(RecommendationRepository.class);
@@ -98,7 +100,11 @@ class PipelineFlowIntegrationTest {
         });
 
         SampleDataSeeder seeder = new SampleDataSeeder(touchpointRepository, keywordMasterRepository);
-        FunnelEventIngestionService funnelEventIngestionService = new FunnelEventIngestionService(funnelEventRepository, new ObjectMapper());
+        FunnelEventIngestionService funnelEventIngestionService = new FunnelEventIngestionService(
+                funnelEventRepository,
+                funnelEventsClient,
+                new ObjectMapper()
+        );
         AttributionService attributionService = new AttributionService(
                 touchpointRepository,
                 funnelEventRepository,

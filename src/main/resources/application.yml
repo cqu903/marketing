@@ -6,6 +6,7 @@ acquisition:
     cron: ${ACQUISITION_INGESTION_CRON:0 0/15 * * * *}
   funnel:
     cron: ${ACQUISITION_FUNNEL_CRON:0 5 * * * *}
+    lookback: ${ACQUISITION_FUNNEL_LOOKBACK:PT1H}
   attribution:
     cron: ${ACQUISITION_ATTRIBUTION_CRON:0 10 * * * *}
   signals:
@@ -25,6 +26,8 @@ acquisition:
       rows-url: ${ACQUISITION_APPLE_SEARCH_ADS_ROWS_URL:}
     google-play:
       rows-url: ${ACQUISITION_GOOGLE_PLAY_ROWS_URL:}
+    funnel-events:
+      rows-url: ${ACQUISITION_FUNNEL_EVENTS_ROWS_URL:}
 
 spring:
   datasource:
