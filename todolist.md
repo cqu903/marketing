@@ -73,7 +73,7 @@
 ### 5. 信号层升级：补齐趋势、竞价环境、竞品变化、漏斗质量信号
 - [x] 重构 `SignalService`，让市场信号来自真实入库数据，而不是按 touchpoint 数量生成伪 history。
 - [x] 补齐并持久化以下信号族：`keyword_trend_signal`、`auction_signal`、`competitor_signal`，必要时预留 `aggregator_signal` 扩展位。
-- [ ] 增加阶段质量信号：registration、application、approval、funding 四层的转化表现与质量分层。
+- [x] 增加阶段质量信号：registration、application、approval、funding 四层的转化表现与质量分层。
 - [ ] 增加 cost pressure、share opportunity、demand trajectory、channel fit 等决策所需信号。
 - [ ] 支持同一关键词跨渠道对比，识别“一个渠道过热、另一个渠道仍有空间”的场景。
 - [ ] 为信号计算增加时间窗口与快照版本概念，避免所有信号都只看“今天 + 当前全表”。

@@ -351,9 +351,14 @@ class RecommendationServiceTest {
         org.mockito.Mockito.verify(marketSignalRepository).saveAll(captor.capture());
 
         List<MarketSignal> saved = captor.getValue();
-        assertThat(saved).hasSize(3);
+        assertThat(saved).hasSize(4);
         assertThat(saved).extracting(MarketSignal::getSignalType)
-                .containsExactlyInAnyOrder("keyword_trend_signal", "auction_signal", "competitor_signal");
+                .containsExactlyInAnyOrder(
+                        "keyword_trend_signal",
+                        "auction_signal",
+                        "competitor_signal",
+                        "funnel_quality_signal"
+                );
         assertThat(saved).extracting(MarketSignal::getChannel)
                 .containsOnly("google");
         assertThat(saved).allSatisfy(signal -> {

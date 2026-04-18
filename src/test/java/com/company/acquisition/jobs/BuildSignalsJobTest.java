@@ -58,6 +58,17 @@ class BuildSignalsJobTest {
                         10L,
                         2L,
                         1L
+                ),
+                new SignalService.KeywordSignalResult(
+                        "google",
+                        "loan app",
+                        "funnel_quality_signal",
+                        java.util.Map.<String, Object>of("signal_type", "funnel_quality_signal"),
+                        java.math.BigDecimal.ONE,
+                        100L,
+                        10L,
+                        2L,
+                        1L
                 )
         ));
         when(marketSignalRepository.saveAll(org.mockito.ArgumentMatchers.anyList()))
@@ -71,6 +82,6 @@ class BuildSignalsJobTest {
         verify(marketSignalRepository).saveAll(captor.capture());
         assertThat((List<MarketSignal>) captor.getValue())
                 .extracting(MarketSignal::getSignalType)
-                .containsExactly("keyword_trend_signal", "auction_signal");
+                .containsExactly("keyword_trend_signal", "auction_signal", "funnel_quality_signal");
     }
 }
