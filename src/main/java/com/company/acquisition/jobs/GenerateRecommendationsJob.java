@@ -42,7 +42,15 @@ public class GenerateRecommendationsJob {
     public void generateDaily() {
         latestRecommendations = recommendationService.generateDailyRecommendations();
         if (!latestRecommendations.isEmpty()) {
-            recommendationRepository.saveAll(latestRecommendations.stream().map(this::toEntity).toList());
+            List<Recommendation> newRecommendations = latestRecommendations.stream()
+                    .map(this::toEntity)
+                    .filter(recommendation -> recommendationRepository.findByExternalRecommendationId(
+                            recommendation.getExternalRecommendationId()
+                    ).isEmpty())
+                    .toList();
+            if (!newRecommendations.isEmpty()) {
+                recommendationRepository.saveAll(newRecommendations);
+            }
         }
         if (jobRunService != null) {
             jobRunService.recordSuccess("generate-recommendations", latestRecommendations.size(), Map.of());

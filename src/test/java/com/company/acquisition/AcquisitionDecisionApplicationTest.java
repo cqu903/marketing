@@ -8,6 +8,7 @@ import com.company.acquisition.jobs.BuildAttributionBridgesJob;
 import com.company.acquisition.jobs.BuildSignalsJob;
 import com.company.acquisition.jobs.DetectAnomaliesJob;
 import com.company.acquisition.jobs.GenerateRecommendationsJob;
+import com.company.acquisition.jobs.IngestChannelsJob;
 import com.company.acquisition.jobs.IngestFunnelEventsJob;
 import com.company.acquisition.repository.AnomalyAlertRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
@@ -26,6 +27,7 @@ class AcquisitionDecisionApplicationTest {
     void bootstrapSkipsPipelineJobsWhenDerivedStoresAlreadyHaveData() throws Exception {
         AcquisitionDecisionApplication application = new AcquisitionDecisionApplication();
         SampleDataSeeder seeder = Mockito.mock(SampleDataSeeder.class);
+        IngestChannelsJob channelJob = Mockito.mock(IngestChannelsJob.class);
         IngestFunnelEventsJob funnelJob = Mockito.mock(IngestFunnelEventsJob.class);
         BuildAttributionBridgesJob attributionJob = Mockito.mock(BuildAttributionBridgesJob.class);
         BuildSignalsJob signalsJob = Mockito.mock(BuildSignalsJob.class);
@@ -45,6 +47,7 @@ class AcquisitionDecisionApplicationTest {
 
         ApplicationRunner runner = application.recommendationBootstrap(
                 provider(seeder),
+                provider(channelJob),
                 provider(funnelJob),
                 provider(attributionJob),
                 provider(signalsJob),
@@ -59,7 +62,9 @@ class AcquisitionDecisionApplicationTest {
 
         runner.run(null);
 
-        verify(seeder).seedIfEmpty();
+        verify(seeder).seedKeywordsIfEmpty();
+        verify(channelJob).ingest();
+        verify(seeder).seedTouchpointsIfEmpty();
         verify(funnelJob, never()).ingest();
         verify(attributionJob, never()).build();
         verify(signalsJob, never()).buildSignals();

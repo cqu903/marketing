@@ -13,13 +13,17 @@ acquisition:
     cron: ${ACQUISITION_SIGNALS_CRON:0 0 * * * *}
   recommendations:
     cron: ${ACQUISITION_RECOMMENDATIONS_CRON:0 0 8 * * *}
+    cpa-ceiling: ${ACQUISITION_RECOMMENDATIONS_CPA_CEILING:4000}
+    daily-budget-cap: ${ACQUISITION_RECOMMENDATIONS_DAILY_BUDGET_CAP:10000}
+    monthly-budget-cap: ${ACQUISITION_RECOMMENDATIONS_MONTHLY_BUDGET_CAP:50000}
+    competitor-enabled: ${ACQUISITION_RECOMMENDATIONS_COMPETITOR_ENABLED:false}
   alerts:
     cron: ${ACQUISITION_ALERTS_CRON:0 15 * * * *}
     cpa-threshold: ${ACQUISITION_ALERTS_CPA_THRESHOLD:4000}
     conversion-drop-clicks-threshold: ${ACQUISITION_ALERTS_CONVERSION_DROP_CLICKS_THRESHOLD:50}
   connectors:
     google-ads:
-      rows-url: ${ACQUISITION_GOOGLE_ADS_ROWS_URL:}
+      rows-url: ${ACQUISITION_GOOGLE_ADS_ROWS_URL:classpath:fixtures/google-ads-rows.json}
     meta-ads:
       rows-url: ${ACQUISITION_META_ADS_ROWS_URL:}
     apple-search-ads:

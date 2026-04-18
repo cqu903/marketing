@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "market_signals")
@@ -55,6 +56,15 @@ public class MarketSignal {
 
     @Column(name = "average_cpc", precision = 18, scale = 6)
     private BigDecimal averageCpc;
+
+    @Column(name = "snapshot_version", length = 128)
+    private String snapshotVersion;
+
+    @Column(name = "window_start")
+    private OffsetDateTime windowStart;
+
+    @Column(name = "window_end")
+    private OffsetDateTime windowEnd;
 
     @Column(name = "metrics_json", columnDefinition = "json")
     private String metricsJson;
@@ -169,6 +179,30 @@ public class MarketSignal {
 
     public void setAverageCpc(BigDecimal averageCpc) {
         this.averageCpc = averageCpc;
+    }
+
+    public String getSnapshotVersion() {
+        return snapshotVersion;
+    }
+
+    public void setSnapshotVersion(String snapshotVersion) {
+        this.snapshotVersion = snapshotVersion;
+    }
+
+    public OffsetDateTime getWindowStart() {
+        return windowStart;
+    }
+
+    public void setWindowStart(OffsetDateTime windowStart) {
+        this.windowStart = windowStart;
+    }
+
+    public OffsetDateTime getWindowEnd() {
+        return windowEnd;
+    }
+
+    public void setWindowEnd(OffsetDateTime windowEnd) {
+        this.windowEnd = windowEnd;
     }
 
     public String getMetricsJson() {

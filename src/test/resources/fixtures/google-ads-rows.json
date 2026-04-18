@@ -1,0 +1,18 @@
+[
+  {
+    "campaign_id": "fixture-campaign",
+    "ad_group_id": "fixture-group",
+    "keyword_id": "fixture-keyword",
+    "creative_id": "fixture-creative",
+    "click_identifier": "fixture-click",
+    "referrer": "https://example.com/fixture",
+    "attribution_token": "fixture-token",
+    "device_platform": "ios",
+    "geography": "SG",
+    "keyword_text": "loan app",
+    "spend": "123.45",
+    "impressions": "456",
+    "clicks": "78",
+    "touch_time": "2026-04-18T09:30:00Z"
+  }
+]

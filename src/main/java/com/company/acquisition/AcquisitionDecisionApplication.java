@@ -5,6 +5,7 @@ import com.company.acquisition.jobs.BuildAttributionBridgesJob;
 import com.company.acquisition.jobs.BuildSignalsJob;
 import com.company.acquisition.jobs.DetectAnomaliesJob;
 import com.company.acquisition.jobs.GenerateRecommendationsJob;
+import com.company.acquisition.jobs.IngestChannelsJob;
 import com.company.acquisition.jobs.IngestFunnelEventsJob;
 import com.company.acquisition.repository.AnomalyAlertRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
@@ -45,6 +46,7 @@ public class AcquisitionDecisionApplication {
     @Bean
     public ApplicationRunner recommendationBootstrap(
             ObjectProvider<SampleDataSeeder> sampleDataSeederProvider,
+            ObjectProvider<IngestChannelsJob> channelJobProvider,
             ObjectProvider<IngestFunnelEventsJob> funnelJobProvider,
             ObjectProvider<BuildAttributionBridgesJob> attributionJobProvider,
             ObjectProvider<BuildSignalsJob> signalJobProvider,
@@ -59,7 +61,14 @@ public class AcquisitionDecisionApplication {
         return args -> {
             SampleDataSeeder sampleDataSeeder = sampleDataSeederProvider.getIfAvailable();
             if (sampleDataSeeder != null) {
-                sampleDataSeeder.seedIfEmpty();
+                sampleDataSeeder.seedKeywordsIfEmpty();
+            }
+            IngestChannelsJob ingestChannelsJob = channelJobProvider.getIfAvailable();
+            if (ingestChannelsJob != null) {
+                ingestChannelsJob.ingest();
+            }
+            if (sampleDataSeeder != null) {
+                sampleDataSeeder.seedTouchpointsIfEmpty();
             }
             IngestFunnelEventsJob ingestFunnelEventsJob = funnelJobProvider.getIfAvailable();
             FunnelEventRepository funnelEventRepository = funnelEventRepositoryProvider.getIfAvailable();

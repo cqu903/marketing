@@ -1,0 +1,18 @@
+[
+  {
+    "campaign_id": "bootstrap-google-campaign",
+    "ad_group_id": "bootstrap-google-group",
+    "keyword_id": "loan app",
+    "creative_id": "bootstrap-google-creative",
+    "click_identifier": "bootstrap-google-click",
+    "referrer": "https://example.com/bootstrap-google",
+    "attribution_token": "bootstrap-google-token",
+    "device_platform": "android",
+    "geography": "SG",
+    "keyword_text": "loan app",
+    "spend": "2500.00",
+    "impressions": "120",
+    "clicks": "60",
+    "touch_time": "2026-04-18T09:30:00Z"
+  }
+]

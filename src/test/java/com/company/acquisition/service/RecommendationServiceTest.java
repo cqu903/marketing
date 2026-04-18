@@ -88,6 +88,21 @@ class RecommendationServiceTest {
     }
 
     @Test
+    void generateRecommendationUsesDeterministicIdForSameSnapshotInputs() {
+        ScoringService.ScoreResult score = new ScoringService.ScoreResult(0.7, 0.8, 0.56, true);
+        Map<String, Object> signals = Map.of(
+                "trend_direction", "rising",
+                "signal_date", LocalDate.of(2026, 4, 18).toString(),
+                "snapshot_version", "2026-04-12_2026-04-18"
+        );
+
+        var first = RecommendationService.generateRecommendation("google", "loan app", score, signals);
+        var second = RecommendationService.generateRecommendation("google", "loan app", score, signals);
+
+        assertThat(first.recommendationId()).isEqualTo(second.recommendationId());
+    }
+
+    @Test
     void generateRecommendationUsesDifferentThresholdsAcrossChannelsForSameScore() {
         ScoringService.ScoreResult sameScore = new ScoringService.ScoreResult(0.7, 0.65, 0.455, true);
         Map<String, Object> signals = Map.of("trend_direction", "rising", "competition_pressure", "medium");
@@ -146,7 +161,7 @@ class RecommendationServiceTest {
         job.buildSignals();
 
         Map<String, Object> latestSnapshot = BuildSignalsJob.latestSignalSnapshot();
-        assertThat(latestSnapshot).containsKey("loan app");
+        assertThat(latestSnapshot).containsKey("google::loan app");
     }
 
     @Test
@@ -277,7 +292,7 @@ class RecommendationServiceTest {
     }
 
     @Test
-    void generateDailyRecommendationsOnlyConsumesKeywordTrendSignals() {
+    void generateDailyRecommendationsPrefersDecisionSupportSignalsOverTrendOnlySignals() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         RecommendationService recommendationService = new RecommendationService(
@@ -288,6 +303,7 @@ class RecommendationServiceTest {
 
         when(marketSignalRepository.findAll()).thenReturn(List.of(
                 marketSignal(LocalDate.now(), "google", "loan app", "keyword_trend_signal", 2),
+                marketSignal(LocalDate.now(), "google", "loan app", "decision_support_signal", 2),
                 marketSignal(LocalDate.now(), "google", "loan app", "auction_signal", 2),
                 marketSignal(LocalDate.now(), "google", "loan app", "competitor_signal", 2)
         ));
@@ -297,7 +313,60 @@ class RecommendationServiceTest {
         List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
 
         assertThat(results).hasSize(1);
-        assertThat(results.getFirst().evidenceSnapshot()).containsEntry("signal_type", "keyword_trend_signal");
+        assertThat(results.getFirst().evidenceSnapshot()).containsEntry("signal_type", "decision_support_signal");
+    }
+
+    @Test
+    void generateDailyRecommendationsBlocksKeywordsWhenChannelBudgetIsAlreadySpent() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                decisionSignal(LocalDate.now(), "google", "loan app", BigDecimal.valueOf(6000), 4),
+                decisionSignal(LocalDate.now(), "google", "instant loan", BigDecimal.valueOf(6000), 4)
+        ));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster("loan app", "generic")));
+        when(keywordMasterRepository.findByKeywordId("instant loan"))
+                .thenReturn(java.util.Optional.of(keywordMaster("instant loan", "generic")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(2);
+        assertThat(results).extracting(RecommendationService.RecommendationResult::actionType)
+                .containsOnly("watch");
+        assertThat(results).extracting(RecommendationService.RecommendationResult::riskNote)
+                .containsOnly("guardrail_blocked");
+    }
+
+    @Test
+    void generateDailyRecommendationsUsesCrossChannelSignalToAvoidOverheatedChannelActions() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                decisionSignal(LocalDate.now(), "google", "loan app", BigDecimal.valueOf(2500), 4),
+                channelComparisonSignal(LocalDate.now(), "loan app", List.of("meta"), List.of("google"))
+        ));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster("loan app", "generic")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().actionType()).isEqualTo("watch");
+        assertThat(results.getFirst().reasonCodes()).contains("channel_overheated");
+        assertThat(results.getFirst().evidenceSnapshot()).containsEntry("channels_overheated", List.of("google"));
     }
 
     @Test
@@ -351,13 +420,14 @@ class RecommendationServiceTest {
         org.mockito.Mockito.verify(marketSignalRepository).saveAll(captor.capture());
 
         List<MarketSignal> saved = captor.getValue();
-        assertThat(saved).hasSize(4);
+        assertThat(saved).hasSize(5);
         assertThat(saved).extracting(MarketSignal::getSignalType)
                 .containsExactlyInAnyOrder(
                         "keyword_trend_signal",
                         "auction_signal",
                         "competitor_signal",
-                        "funnel_quality_signal"
+                        "funnel_quality_signal",
+                        "decision_support_signal"
                 );
         assertThat(saved).extracting(MarketSignal::getChannel)
                 .containsOnly("google");
@@ -411,6 +481,69 @@ class RecommendationServiceTest {
                 {"signal_type":"%s","trend_direction":"rising","attributed_funding_count":%d}
                 """.formatted(signalType, fundingCount));
         return signal;
+    }
+
+    private static MarketSignal decisionSignal(
+            LocalDate signalDate,
+            String channel,
+            String keywordId,
+            BigDecimal spend,
+            int fundingCount
+    ) {
+        MarketSignal signal = new MarketSignal();
+        signal.setSignalDate(signalDate);
+        signal.setChannel(channel);
+        signal.setKeywordId(keywordId);
+        signal.setSignalType("decision_support_signal");
+        signal.setSpend(spend);
+        signal.setImpressions(120);
+        signal.setClicks(60);
+        signal.setSnapshotVersion("2026-04-12_2026-04-18");
+        signal.setMetricsJson("""
+                {
+                  "signal_type":"decision_support_signal",
+                  "trend_direction":"rising",
+                  "demand_trajectory":"rising",
+                  "share_opportunity":"high",
+                  "registration_rate":0.80,
+                  "application_rate":0.60,
+                  "approval_pass_rate":0.50,
+                  "funding_rate":0.40,
+                  "funding_count":%d
+                }
+                """.formatted(fundingCount));
+        return signal;
+    }
+
+    private static MarketSignal channelComparisonSignal(
+            LocalDate signalDate,
+            String keywordId,
+            List<String> channelsWithRoom,
+            List<String> channelsOverheated
+    ) {
+        MarketSignal signal = new MarketSignal();
+        signal.setSignalDate(signalDate);
+        signal.setChannel("cross_channel");
+        signal.setKeywordId(keywordId);
+        signal.setSignalType("channel_comparison_signal");
+        signal.setSpend(BigDecimal.ZERO);
+        signal.setImpressions(0);
+        signal.setClicks(0);
+        signal.setSnapshotVersion("2026-04-12_2026-04-18");
+        signal.setMetricsJson("""
+                {
+                  "signal_type":"channel_comparison_signal",
+                  "channels_with_room":%s,
+                  "channels_overheated":%s
+                }
+                """.formatted(toJsonArray(channelsWithRoom), toJsonArray(channelsOverheated)));
+        return signal;
+    }
+
+    private static String toJsonArray(List<String> values) {
+        return values.stream()
+                .map(value -> "\"" + value + "\"")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }
 
     private static KeywordMaster keywordMaster(String keywordId, String intentCategory) {

@@ -24,19 +24,28 @@ public class SampleDataSeeder {
     }
 
     public void seedIfEmpty() {
-        if (keywordMasterRepository.count() == 0) {
-            keywordMasterRepository.saveAll(List.of(
-                    keyword("loan app", "loan app", "google", "generic", "lending", "web-generic", "web", "priority"),
-                    keyword("brand term", "brand term", "apple_search_ads", "brand", "brand", "app-defense", "app", "watchlist")
-            ));
-        }
+        seedKeywordsIfEmpty();
+        seedTouchpointsIfEmpty();
+    }
 
-        if (touchpointRepository.count() == 0) {
-            touchpointRepository.saveAll(List.of(
-                    touchpoint("google", "loan app", "user-1", "app-1"),
-                    touchpoint("apple_search_ads", "brand term", "user-2", "app-2")
-            ));
+    public void seedKeywordsIfEmpty() {
+        if (keywordMasterRepository.count() != 0) {
+            return;
         }
+        keywordMasterRepository.saveAll(List.of(
+                keyword("loan app", "loan app", "google", "generic", "lending", "web-generic", "web", "priority"),
+                keyword("brand term", "brand term", "apple_search_ads", "brand", "brand", "app-defense", "app", "watchlist")
+        ));
+    }
+
+    public void seedTouchpointsIfEmpty() {
+        if (touchpointRepository.count() != 0) {
+            return;
+        }
+        touchpointRepository.saveAll(List.of(
+                touchpoint("google", "loan app", "user-1", "app-1"),
+                touchpoint("apple_search_ads", "brand term", "user-2", "app-2")
+        ));
     }
 
     private KeywordMaster keyword(

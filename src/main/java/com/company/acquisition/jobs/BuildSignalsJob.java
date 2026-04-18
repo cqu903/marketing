@@ -8,6 +8,7 @@ import com.company.acquisition.service.SignalService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -58,11 +59,15 @@ public class BuildSignalsJob {
         if (keywordMasterService != null) {
             keywordMasterService.refreshFromTouchpoints();
         }
-        List<SignalService.KeywordSignalResult> signals = signalService.buildKeywordSignals();
+        OffsetDateTime windowEnd = OffsetDateTime.now().withNano(0);
+        OffsetDateTime windowStart = windowEnd.minusDays(6).toLocalDate().atStartOfDay().atOffset(windowEnd.getOffset());
+        String snapshotVersion = windowStart.toLocalDate() + "_" + windowEnd.toLocalDate();
+        SignalService.SignalWindow signalWindow = new SignalService.SignalWindow(windowStart, windowEnd, snapshotVersion);
+        List<SignalService.KeywordSignalResult> signals = signalService.buildKeywordSignals(signalWindow);
         latestSignalSnapshot = signals.stream()
-                .filter(signal -> "keyword_trend_signal".equals(signal.signalType()))
+                .filter(signal -> "decision_support_signal".equals(signal.signalType()))
                 .collect(Collectors.toMap(
-                        SignalService.KeywordSignalResult::keywordKey,
+                        signal -> signal.channel() + "::" + signal.keywordKey(),
                         SignalService.KeywordSignalResult::payload,
                         (left, right) -> right,
                         java.util.LinkedHashMap::new
@@ -87,13 +92,16 @@ public class BuildSignalsJob {
         marketSignal.setSignalDate(LocalDate.now());
         marketSignal.setChannel(signal.channel());
         marketSignal.setSignalType(signal.signalType());
-        marketSignal.setSignalScope("keyword");
+        marketSignal.setSignalScope(signal.signalScope());
         marketSignal.setKeywordId(signal.keywordKey());
         marketSignal.setSpend(signal.spend());
         marketSignal.setImpressions(signal.impressions());
         marketSignal.setClicks(signal.clicks());
         marketSignal.setClickThroughRate(resolveClickThroughRate(signal));
         marketSignal.setAverageCpc(resolveAverageCpc(signal));
+        marketSignal.setSnapshotVersion(signal.snapshotVersion());
+        marketSignal.setWindowStart(signal.windowStart());
+        marketSignal.setWindowEnd(signal.windowEnd());
         marketSignal.setMetricsJson(writeJson(signal.payload()));
         return marketSignal;
     }

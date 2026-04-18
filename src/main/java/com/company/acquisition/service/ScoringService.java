@@ -39,6 +39,7 @@ public final class ScoringService {
                 <= constraints.getOrDefault("monthly_budget_cap", Double.MAX_VALUE)
                 && constraints.getOrDefault("keyword_status_negative_candidate", 0.0) <= 0.0
                 && constraints.getOrDefault("keyword_active", 1.0) > 0.0
+                && constraints.getOrDefault("channel_overheated", 0.0) <= 0.0
                 && !(
                         constraints.getOrDefault("keyword_class_competitor", 0.0) > 0.0
                                 && constraints.getOrDefault("competitor_enabled", 1.0) <= 0.0

@@ -18,6 +18,80 @@ import org.mockito.Mockito;
 class PersistedSignalServiceTest {
 
     @Test
+    void buildKeywordSignalsAddsDecisionSignalsWithWindowedCrossChannelComparison() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        SignalService signalService = new SignalService(
+                touchpointRepository,
+                attributionBridgeRepository,
+                funnelEventRepository
+        );
+        SignalService.SignalWindow window = new SignalService.SignalWindow(
+                OffsetDateTime.parse("2026-04-17T00:00:00Z"),
+                OffsetDateTime.parse("2026-04-18T23:59:59Z"),
+                "snapshot-2026-04-18"
+        );
+
+        Mockito.when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", "Loan App", "app-1", "user-1", "2026-04-10T08:00:00Z", "10.00", 100L, 5L),
+                touchpoint("google", "Loan App", "app-2", "user-2", "2026-04-18T08:00:00Z", "24.00", 120L, 10L),
+                touchpoint("meta", "loan app", "app-3", "user-3", "2026-04-18T09:00:00Z", "8.00", 200L, 25L)
+        ));
+        Mockito.when(attributionBridgeRepository.findAll()).thenReturn(List.of(
+                bridge("user-2", "app-2", "loan-2"),
+                bridge("user-3", "app-3", null)
+        ));
+        Mockito.when(funnelEventRepository.findAll()).thenReturn(List.of(
+                funnelEvent("registration", "2026-04-18T09:05:00Z", "user-2", null, null),
+                funnelEvent("registration", "2026-04-18T09:10:00Z", "user-3", null, null),
+                funnelEvent("application_submitted", "2026-04-18T09:15:00Z", "user-2", "app-2", null),
+                funnelEvent("application_submitted", "2026-04-18T09:20:00Z", "user-3", "app-3", null),
+                funnelEvent("approval_passed", "2026-04-18T10:00:00Z", "user-2", "app-2", null),
+                funnelEvent("approval_rejected", "2026-04-18T10:30:00Z", "user-3", "app-3", null),
+                funnelEvent("funding_disbursed", "2026-04-18T11:00:00Z", "user-2", "app-2", "loan-2")
+        ));
+
+        List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals(window);
+
+        assertThat(results).extracting(SignalService.KeywordSignalResult::signalType)
+                .contains("decision_support_signal", "channel_comparison_signal");
+        assertThat(results).filteredOn(result ->
+                        "decision_support_signal".equals(result.signalType())
+                                && "google".equals(result.channel()))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.touchpoints()).isEqualTo(1);
+                    assertThat(result.snapshotVersion()).isEqualTo("snapshot-2026-04-18");
+                    assertThat(result.windowStart()).isEqualTo(window.windowStart());
+                    assertThat(result.windowEnd()).isEqualTo(window.windowEnd());
+                    assertThat(result.payload())
+                            .containsEntry("signal_type", "decision_support_signal")
+                            .containsEntry("signal_key", "loan app")
+                            .containsEntry("demand_trajectory", "rising")
+                            .containsEntry("cost_pressure", "high")
+                            .containsEntry("share_opportunity", "low")
+                            .containsEntry("channel_fit", "web");
+                });
+        assertThat(results).filteredOn(result ->
+                        "decision_support_signal".equals(result.signalType())
+                                && "meta".equals(result.channel()))
+                .singleElement()
+                .satisfies(result -> assertThat(result.payload())
+                        .containsEntry("cost_pressure", "low")
+                        .containsEntry("share_opportunity", "high")
+                        .containsEntry("channel_fit", "web"));
+        assertThat(results).filteredOn(result -> "channel_comparison_signal".equals(result.signalType()))
+                .singleElement()
+                .satisfies(result -> assertThat(result.payload())
+                        .containsEntry("signal_type", "channel_comparison_signal")
+                        .containsEntry("signal_key", "loan app")
+                        .containsEntry("snapshot_version", "snapshot-2026-04-18")
+                        .containsEntry("channels_with_room", List.of("meta"))
+                        .containsEntry("channels_overheated", List.of("google")));
+    }
+
+    @Test
     void buildKeywordSignalsDerivesKeywordMetricsFromStoredTouchpointsAndBridges() {
         AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
         AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
@@ -34,7 +108,7 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(4);
+        assertThat(results).hasSize(5);
         SignalService.KeywordSignalResult result = results.stream()
                 .filter(item -> "keyword_trend_signal".equals(item.signalType()))
                 .findFirst()
@@ -70,7 +144,7 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(4);
+        assertThat(results).hasSize(5);
         SignalService.KeywordSignalResult trendSignal = results.stream()
                 .filter(item -> "keyword_trend_signal".equals(item.signalType()))
                 .findFirst()
@@ -97,13 +171,14 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(4);
+        assertThat(results).hasSize(5);
         assertThat(results).extracting(SignalService.KeywordSignalResult::signalType)
                 .containsExactlyInAnyOrder(
                         "keyword_trend_signal",
                         "auction_signal",
                         "competitor_signal",
-                        "funnel_quality_signal"
+                        "funnel_quality_signal",
+                        "decision_support_signal"
                 );
         assertThat(results).filteredOn(result -> "auction_signal".equals(result.signalType()))
                 .singleElement()
@@ -154,13 +229,14 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(4);
+        assertThat(results).hasSize(5);
         assertThat(results).extracting(SignalService.KeywordSignalResult::signalType)
                 .containsExactlyInAnyOrder(
                         "keyword_trend_signal",
                         "auction_signal",
                         "competitor_signal",
-                        "funnel_quality_signal"
+                        "funnel_quality_signal",
+                        "decision_support_signal"
                 );
         assertThat(results).filteredOn(result -> "funnel_quality_signal".equals(result.signalType()))
                 .singleElement()
@@ -206,21 +282,31 @@ class PersistedSignalServiceTest {
             String userId,
             String touchTime
     ) {
+        if ("app-1".equals(applicationId)) {
+            return touchpoint(channel, keyword, applicationId, userId, touchTime, "10.50", 100L, 5L);
+        }
+        return touchpoint(channel, keyword, applicationId, userId, touchTime, "13.50", 120L, 12L);
+    }
+
+    private static AcquisitionTouchpoint touchpoint(
+            String channel,
+            String keyword,
+            String applicationId,
+            String userId,
+            String touchTime,
+            String spend,
+            long impressions,
+            long clicks
+    ) {
         AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
         touchpoint.setChannel(channel);
         touchpoint.setKeywordTextSnapshot(keyword);
         touchpoint.setApplicationId(applicationId);
         touchpoint.setUserId(userId);
         touchpoint.setTouchTime(OffsetDateTime.parse(touchTime));
-        if ("app-1".equals(applicationId)) {
-            touchpoint.setPlatformSpend(new BigDecimal("10.50"));
-            touchpoint.setPlatformImpressions(100L);
-            touchpoint.setPlatformClicks(5L);
-        } else {
-            touchpoint.setPlatformSpend(new BigDecimal("13.50"));
-            touchpoint.setPlatformImpressions(120L);
-            touchpoint.setPlatformClicks(12L);
-        }
+        touchpoint.setPlatformSpend(new BigDecimal(spend));
+        touchpoint.setPlatformImpressions(impressions);
+        touchpoint.setPlatformClicks(clicks);
         return touchpoint;
     }
 

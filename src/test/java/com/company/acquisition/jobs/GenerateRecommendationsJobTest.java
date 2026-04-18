@@ -2,6 +2,7 @@ package com.company.acquisition.jobs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,7 +16,9 @@ import com.company.acquisition.service.RecommendationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -49,6 +52,40 @@ class GenerateRecommendationsJobTest {
         assertThat(recommendation.getActionType()).isEqualTo("raise_bid");
         assertThat(recommendation.getStatus()).isEqualTo("generated");
         assertThat(recommendation.getReasonCodesJson()).contains("trend_rising");
+    }
+
+    @Test
+    void generateDailySkipsRecommendationsAlreadyPersistedForSameExternalId() {
+        RecommendationRepository recommendationRepository = Mockito.mock(RecommendationRepository.class);
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        Map<String, Recommendation> persistedByExternalId = new HashMap<>();
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(risingMarketSignal()));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster()));
+        when(recommendationRepository.findByExternalRecommendationId(anyString()))
+                .thenAnswer(invocation -> java.util.Optional.ofNullable(
+                        persistedByExternalId.get(invocation.getArgument(0, String.class))
+                ));
+        when(recommendationRepository.saveAll(anyList())).thenAnswer(invocation -> {
+            List<Recommendation> saved = invocation.getArgument(0);
+            saved.forEach(recommendation -> persistedByExternalId.put(recommendation.getExternalRecommendationId(), recommendation));
+            return saved;
+        });
+
+        GenerateRecommendationsJob job = new GenerateRecommendationsJob(
+                recommendationRepository,
+                new RecommendationService(marketSignalRepository, keywordMasterRepository, new ObjectMapper())
+        );
+
+        job.generateDaily();
+        job.generateDaily();
+
+        ArgumentCaptor<List<Recommendation>> saved = ArgumentCaptor.forClass(List.class);
+        verify(recommendationRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+        assertThat(persistedByExternalId).hasSize(1);
     }
 
     private static MarketSignal risingMarketSignal() {

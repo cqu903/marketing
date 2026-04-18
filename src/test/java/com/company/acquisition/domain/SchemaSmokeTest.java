@@ -202,6 +202,21 @@ class SchemaSmokeTest {
     }
 
     @Test
+    void marketSignalSnapshotMigrationAddsWindowAndSnapshotColumns() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V10__add_market_signal_snapshots.sql"));
+
+        assertThat(sql).contains("ALTER TABLE market_signals");
+        assertThat(sql).contains("snapshot_version");
+        assertThat(sql).contains("window_start");
+        assertThat(sql).contains("window_end");
+        assertThat(sql).contains("idx_market_signals_snapshot_version");
+
+        assertColumnName(MarketSignal.class, "snapshotVersion", "snapshot_version");
+        assertColumnName(MarketSignal.class, "windowStart", "window_start");
+        assertColumnName(MarketSignal.class, "windowEnd", "window_end");
+    }
+
+    @Test
     void appFlywayConfigAvoidsUnsafeBaselineOnMigrate() throws IOException {
         String yaml = Files.readString(Path.of("src/main/resources/application.yml"));
         assertThat(yaml).contains("spring:");

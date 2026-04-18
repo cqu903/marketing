@@ -8,10 +8,13 @@ import com.company.acquisition.repository.AttributionBridgeRepository;
 import com.company.acquisition.repository.FunnelEventRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,19 +32,32 @@ public class SignalService {
             "auction_signal",
             "competitor_signal",
             "funnel_quality_signal",
+            "decision_support_signal",
+            "channel_comparison_signal",
             "aggregator_signal"
     );
+
+    public record SignalWindow(
+            OffsetDateTime windowStart,
+            OffsetDateTime windowEnd,
+            String snapshotVersion
+    ) {
+    }
 
     public record KeywordSignalResult(
             String channel,
             String keywordKey,
             String signalType,
+            String signalScope,
             Map<String, Object> payload,
             BigDecimal spend,
             long impressions,
             long clicks,
             long touchpoints,
-            long attributedFundingCount
+            long attributedFundingCount,
+            String snapshotVersion,
+            OffsetDateTime windowStart,
+            OffsetDateTime windowEnd
     ) {
     }
 
@@ -67,6 +83,13 @@ public class SignalService {
     }
 
     public List<KeywordSignalResult> buildKeywordSignals() {
+        OffsetDateTime windowEnd = OffsetDateTime.now().withNano(0);
+        OffsetDateTime windowStart = windowEnd.minusDays(6).toLocalDate().atStartOfDay().atOffset(windowEnd.getOffset());
+        String snapshotVersion = windowStart.toLocalDate() + "_" + windowEnd.toLocalDate();
+        return buildKeywordSignals(new SignalWindow(windowStart, windowEnd, snapshotVersion));
+    }
+
+    public List<KeywordSignalResult> buildKeywordSignals(SignalWindow window) {
         List<AcquisitionTouchpoint> touchpoints = touchpointRepository.findAll();
         List<AttributionBridge> attributionBridges = attributionBridgeRepository.findAll();
         List<FunnelEvent> funnelEvents = funnelEventRepository == null ? List.of() : funnelEventRepository.findAll();
@@ -74,11 +97,18 @@ public class SignalService {
                 .filter(bridge -> bridge.getApplicationId() != null && bridge.getLoanId() != null)
                 .collect(Collectors.groupingBy(bridge -> bridge.getApplicationId(), Collectors.counting()));
 
-        return touchpoints.stream()
+        List<AcquisitionTouchpoint> windowedTouchpoints = touchpoints.stream()
+                .filter(touchpoint -> inWindow(touchpoint.getTouchTime(), window))
+                .toList();
+        List<FunnelEvent> windowedFunnelEvents = funnelEvents.stream()
+                .filter(event -> inWindow(event.getEventTime(), window))
+                .toList();
+
+        return windowedTouchpoints.stream()
                 .filter(touchpoint -> touchpoint.getKeywordTextSnapshot() != null)
                 .collect(Collectors.groupingBy(
                         touchpoint -> normalizeKeyword(touchpoint.getKeywordTextSnapshot()),
-                        java.util.LinkedHashMap::new,
+                        LinkedHashMap::new,
                         Collectors.toList()
                 ))
                 .entrySet()
@@ -89,7 +119,8 @@ public class SignalService {
                         entry.getValue(),
                         fundingByApplicationId,
                         attributionBridges,
-                        funnelEvents
+                        windowedFunnelEvents,
+                        window
                 ).stream())
                 .toList();
     }
@@ -187,9 +218,57 @@ public class SignalService {
             List<AcquisitionTouchpoint> touchpoints,
             Map<String, Long> fundingByApplicationId,
             List<AttributionBridge> attributionBridges,
-            List<FunnelEvent> funnelEvents
+            List<FunnelEvent> funnelEvents,
+            SignalWindow window
     ) {
-        List<Integer> history = touchpoints.stream()
+        List<KeywordSignalResult> results = new ArrayList<>();
+        Map<String, ChannelMetrics> metricsByChannel = touchpoints.stream()
+                .collect(Collectors.groupingBy(
+                        AcquisitionTouchpoint::getChannel,
+                        LinkedHashMap::new,
+                        Collectors.collectingAndThen(Collectors.toList(), channelTouchpoints ->
+                                buildChannelMetrics(keywordKey, channelTouchpoints, fundingByApplicationId, attributionBridges, funnelEvents, window))
+                ));
+
+        metricsByChannel.forEach((channel, metrics) -> {
+            results.add(createSignalResult(channel, keywordKey, "keyword_trend_signal", "keyword", metrics.trendPayload(), metrics, window));
+            results.add(createSignalResult(channel, keywordKey, "auction_signal", "keyword", metrics.auctionPayload(), metrics, window));
+            results.add(createSignalResult(channel, keywordKey, "competitor_signal", "keyword", metrics.competitorPayload(), metrics, window));
+            results.add(createSignalResult(channel, keywordKey, "funnel_quality_signal", "keyword", metrics.funnelQualityPayload(), metrics, window));
+            results.add(createSignalResult(
+                    channel,
+                    keywordKey,
+                    "decision_support_signal",
+                    "keyword",
+                    computeDecisionSupportSignal(keywordKey, channel, metrics, metricsByChannel, window),
+                    metrics,
+                    window
+            ));
+        });
+        if (metricsByChannel.size() > 1) {
+            ChannelMetrics aggregateMetrics = aggregateMetrics(metricsByChannel.values());
+            results.add(createSignalResult(
+                    "cross_channel",
+                    keywordKey,
+                    "channel_comparison_signal",
+                    "keyword",
+                    computeChannelComparisonSignal(keywordKey, metricsByChannel, window),
+                    aggregateMetrics,
+                    window
+            ));
+        }
+        return results;
+    }
+
+    private ChannelMetrics buildChannelMetrics(
+            String keywordKey,
+            List<AcquisitionTouchpoint> channelTouchpoints,
+            Map<String, Long> fundingByApplicationId,
+            List<AttributionBridge> attributionBridges,
+            List<FunnelEvent> funnelEvents,
+            SignalWindow window
+    ) {
+        List<Integer> history = channelTouchpoints.stream()
                 .filter(touchpoint -> touchpoint.getTouchTime() != null)
                 .collect(Collectors.groupingBy(
                         touchpoint -> touchpoint.getTouchTime().toLocalDate(),
@@ -200,79 +279,198 @@ public class SignalService {
                 .stream()
                 .map(Math::toIntExact)
                 .toList();
-        Map<String, Object> payload = new HashMap<>(computeKeywordTrendSignal(keywordKey, history));
-        long attributedFundingCount = touchpoints.stream()
+        Map<LocalDate, Long> countsByDate = channelTouchpoints.stream()
+                .filter(touchpoint -> touchpoint.getTouchTime() != null)
+                .collect(Collectors.groupingBy(
+                        touchpoint -> touchpoint.getTouchTime().toLocalDate(),
+                        java.util.TreeMap::new,
+                        Collectors.counting()
+                ));
+        List<Integer> expandedHistory = new ArrayList<>();
+        for (LocalDate cursor = window.windowStart().toLocalDate(); !cursor.isAfter(window.windowEnd().toLocalDate()); cursor = cursor.plusDays(1)) {
+            expandedHistory.add(Math.toIntExact(countsByDate.getOrDefault(cursor, 0L)));
+        }
+        long attributedFundingCount = channelTouchpoints.stream()
                 .map(AcquisitionTouchpoint::getApplicationId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .mapToLong(applicationId -> fundingByApplicationId.getOrDefault(applicationId, 0L))
                 .sum();
-        BigDecimal spend = touchpoints.stream()
+        BigDecimal spend = channelTouchpoints.stream()
                 .map(AcquisitionTouchpoint::getPlatformSpend)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        long impressions = touchpoints.stream()
+        long impressions = channelTouchpoints.stream()
                 .map(AcquisitionTouchpoint::getPlatformImpressions)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .mapToLong(Long::longValue)
                 .sum();
-        long clicks = touchpoints.stream()
+        long clicks = channelTouchpoints.stream()
                 .map(AcquisitionTouchpoint::getPlatformClicks)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .mapToLong(Long::longValue)
                 .sum();
+
+        Map<String, Object> trendPayload = new HashMap<>(computeKeywordTrendSignal(keywordKey, history));
+        enrichBasePayload(trendPayload, spend, impressions, clicks, attributedFundingCount, window);
+        Map<String, Object> auctionPayload = new HashMap<>(computeAuctionSignal(keywordKey, spend, impressions, clicks));
+        enrichBasePayload(auctionPayload, spend, impressions, clicks, attributedFundingCount, window);
+        Map<String, Object> competitorPayload = new HashMap<>(computeCompetitorKeywordSignal(keywordKey));
+        enrichBasePayload(competitorPayload, spend, impressions, clicks, attributedFundingCount, window);
+        Map<String, Object> funnelPayload = computeFunnelQualitySignal(keywordKey, channelTouchpoints, attributionBridges, funnelEvents);
+        enrichBasePayload(funnelPayload, spend, impressions, clicks, attributedFundingCount, window);
+
+        return new ChannelMetrics(
+                spend,
+                impressions,
+                clicks,
+                channelTouchpoints.size(),
+                attributedFundingCount,
+                expandedHistory,
+                trendPayload,
+                auctionPayload,
+                competitorPayload,
+                funnelPayload
+        );
+    }
+
+    private void enrichBasePayload(
+            Map<String, Object> payload,
+            BigDecimal spend,
+            long impressions,
+            long clicks,
+            long attributedFundingCount,
+            SignalWindow window
+    ) {
         payload.put("attributed_funding_count", Math.toIntExact(attributedFundingCount));
         payload.put("platform_spend", spend);
         payload.put("platform_impressions", impressions);
         payload.put("platform_clicks", clicks);
+        payload.put("snapshot_version", window.snapshotVersion());
+        payload.put("window_start", window.windowStart().toString());
+        payload.put("window_end", window.windowEnd().toString());
         payload.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
-        Map<String, Object> funnelQualityPayload = computeFunnelQualitySignal(keywordKey, touchpoints, attributionBridges, funnelEvents);
+    }
 
-        List<KeywordSignalResult> results = new ArrayList<>();
-        results.add(new KeywordSignalResult(
-                touchpoints.getFirst().getChannel(),
+    private KeywordSignalResult createSignalResult(
+            String channel,
+            String keywordKey,
+            String signalType,
+            String signalScope,
+            Map<String, Object> payload,
+            ChannelMetrics metrics,
+            SignalWindow window
+    ) {
+        return new KeywordSignalResult(
+                channel,
                 keywordKey,
-                "keyword_trend_signal",
+                signalType,
+                signalScope,
                 Map.copyOf(payload),
-                spend,
-                impressions,
-                clicks,
-                touchpoints.size(),
-                attributedFundingCount
-        ));
-        results.add(new KeywordSignalResult(
-                touchpoints.getFirst().getChannel(),
-                keywordKey,
-                "auction_signal",
-                Map.copyOf(computeAuctionSignal(keywordKey, spend, impressions, clicks)),
-                spend,
-                impressions,
-                clicks,
-                touchpoints.size(),
-                attributedFundingCount
-        ));
-        results.add(new KeywordSignalResult(
-                touchpoints.getFirst().getChannel(),
-                keywordKey,
-                "competitor_signal",
-                Map.copyOf(computeCompetitorKeywordSignal(keywordKey)),
-                spend,
-                impressions,
-                clicks,
-                touchpoints.size(),
-                attributedFundingCount
-        ));
-        results.add(new KeywordSignalResult(
-                touchpoints.getFirst().getChannel(),
-                keywordKey,
-                "funnel_quality_signal",
-                Map.copyOf(funnelQualityPayload),
-                spend,
-                impressions,
-                clicks,
-                touchpoints.size(),
-                attributedFundingCount
-        ));
-        return results;
+                metrics.spend(),
+                metrics.impressions(),
+                metrics.clicks(),
+                metrics.touchpoints(),
+                metrics.attributedFundingCount(),
+                window.snapshotVersion(),
+                window.windowStart(),
+                window.windowEnd()
+        );
+    }
+
+    private Map<String, Object> computeDecisionSupportSignal(
+            String keywordKey,
+            String channel,
+            ChannelMetrics metrics,
+            Map<String, ChannelMetrics> metricsByChannel,
+            SignalWindow window
+    ) {
+        BigDecimal averageCpc = valueAsBigDecimal(metrics.auctionPayload().get("average_cpc"));
+        BigDecimal fundingRate = valueAsBigDecimal(metrics.funnelQualityPayload().get("funding_rate"));
+        String costPressure = resolveCostPressure(averageCpc, fundingRate);
+        String demandTrajectory = resolveDemandTrajectory(metrics.expandedHistory());
+        String shareOpportunity = resolveShareOpportunity(channel, metrics, metricsByChannel, costPressure, demandTrajectory);
+
+        Map<String, Object> signal = new HashMap<>();
+        signal.put("signal_type", "decision_support_signal");
+        signal.put("signal_key", normalizeKeyword(keywordKey));
+        signal.put("snapshot_version", window.snapshotVersion());
+        signal.put("window_start", window.windowStart().toString());
+        signal.put("window_end", window.windowEnd().toString());
+        signal.put("cost_pressure", costPressure);
+        signal.put("share_opportunity", shareOpportunity);
+        signal.put("demand_trajectory", demandTrajectory);
+        signal.put("channel_fit", resolveChannelFit(channel));
+        signal.put("auction_pressure", metrics.auctionPayload().get("auction_pressure"));
+        signal.put("funding_rate", metrics.funnelQualityPayload().get("funding_rate"));
+        signal.put("compared_channels", new ArrayList<>(metricsByChannel.keySet()));
+        signal.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
+        return signal;
+    }
+
+    private Map<String, Object> computeChannelComparisonSignal(
+            String keywordKey,
+            Map<String, ChannelMetrics> metricsByChannel,
+            SignalWindow window
+    ) {
+        List<Map<String, Object>> channelComparisons = new ArrayList<>();
+        List<String> channelsWithRoom = new ArrayList<>();
+        List<String> channelsOverheated = new ArrayList<>();
+
+        metricsByChannel.forEach((channel, metrics) -> {
+            BigDecimal averageCpc = valueAsBigDecimal(metrics.auctionPayload().get("average_cpc"));
+            BigDecimal fundingRate = valueAsBigDecimal(metrics.funnelQualityPayload().get("funding_rate"));
+            String costPressure = resolveCostPressure(averageCpc, fundingRate);
+            String demandTrajectory = resolveDemandTrajectory(metrics.expandedHistory());
+            String shareOpportunity = resolveShareOpportunity(
+                    channel,
+                    metrics,
+                    metricsByChannel,
+                    costPressure,
+                    demandTrajectory
+            );
+            if ("high".equals(shareOpportunity)) {
+                channelsWithRoom.add(channel);
+            }
+            if ("high".equals(costPressure) || "low".equals(shareOpportunity)) {
+                channelsOverheated.add(channel);
+            }
+            channelComparisons.add(Map.of(
+                    "channel", channel,
+                    "cost_pressure", costPressure,
+                    "share_opportunity", shareOpportunity,
+                    "demand_trajectory", demandTrajectory,
+                    "auction_pressure", metrics.auctionPayload().get("auction_pressure"),
+                    "funding_rate", metrics.funnelQualityPayload().get("funding_rate")
+            ));
+        });
+
+        Map<String, Object> signal = new HashMap<>();
+        signal.put("signal_type", "channel_comparison_signal");
+        signal.put("signal_key", normalizeKeyword(keywordKey));
+        signal.put("snapshot_version", window.snapshotVersion());
+        signal.put("window_start", window.windowStart().toString());
+        signal.put("window_end", window.windowEnd().toString());
+        signal.put("channel_comparison", channelComparisons);
+        signal.put("channels_with_room", channelsWithRoom);
+        signal.put("channels_overheated", channelsOverheated);
+        signal.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
+        return signal;
+    }
+
+    private ChannelMetrics aggregateMetrics(Iterable<ChannelMetrics> channelMetrics) {
+        BigDecimal spend = BigDecimal.ZERO;
+        long impressions = 0L;
+        long clicks = 0L;
+        long touchpoints = 0L;
+        long attributedFundingCount = 0L;
+        for (ChannelMetrics metrics : channelMetrics) {
+            spend = spend.add(metrics.spend());
+            impressions += metrics.impressions();
+            clicks += metrics.clicks();
+            touchpoints += metrics.touchpoints();
+            attributedFundingCount += metrics.attributedFundingCount();
+        }
+        return new ChannelMetrics(spend, impressions, clicks, touchpoints, attributedFundingCount, List.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     private Map<String, Object> computeFunnelQualitySignal(
@@ -331,6 +529,86 @@ public class SignalService {
         ));
         signal.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
         return signal;
+    }
+
+    private String resolveCostPressure(BigDecimal averageCpc, BigDecimal fundingRate) {
+        if (averageCpc.compareTo(new BigDecimal("2.00")) >= 0
+                || (fundingRate.compareTo(BigDecimal.ZERO) > 0 && fundingRate.compareTo(new BigDecimal("0.3000")) <= 0)) {
+            return "high";
+        }
+        if (averageCpc.compareTo(BigDecimal.ONE) >= 0
+                || (fundingRate.compareTo(BigDecimal.ZERO) > 0 && fundingRate.compareTo(new BigDecimal("0.6000")) < 0)) {
+            return "medium";
+        }
+        return "low";
+    }
+
+    private String resolveShareOpportunity(
+            String channel,
+            ChannelMetrics metrics,
+            Map<String, ChannelMetrics> metricsByChannel,
+            String costPressure,
+            String demandTrajectory
+    ) {
+        BigDecimal channelSpend = metrics.spend();
+        BigDecimal totalSpend = metricsByChannel.values().stream()
+                .map(ChannelMetrics::spend)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal spendShare = totalSpend.signum() == 0
+                ? BigDecimal.ZERO
+                : channelSpend.divide(totalSpend, 4, RoundingMode.HALF_UP);
+        if ("rising".equals(demandTrajectory) && "low".equals(costPressure) && spendShare.compareTo(new BigDecimal("0.5000")) < 0) {
+            return "high";
+        }
+        if ("high".equals(costPressure)) {
+            return "low";
+        }
+        return "medium";
+    }
+
+    private String resolveDemandTrajectory(List<Integer> expandedHistory) {
+        if (expandedHistory == null || expandedHistory.isEmpty()) {
+            return "flat";
+        }
+        int first = expandedHistory.getFirst();
+        int last = expandedHistory.getLast();
+        if (last > first) {
+            return "rising";
+        }
+        if (last < first) {
+            return "falling";
+        }
+        return "flat";
+    }
+
+    private String resolveChannelFit(String channel) {
+        if ("apple_search_ads".equals(channel) || "google_play".equals(channel)) {
+            return "app";
+        }
+        if ("google".equals(channel) || "meta".equals(channel)) {
+            return "web";
+        }
+        return "both";
+    }
+
+    private BigDecimal valueAsBigDecimal(Object value) {
+        if (value instanceof BigDecimal bigDecimal) {
+            return bigDecimal;
+        }
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue()).setScale(4, RoundingMode.HALF_UP);
+        }
+        if (value instanceof String stringValue && !stringValue.isBlank()) {
+            return new BigDecimal(stringValue);
+        }
+        return BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private boolean inWindow(OffsetDateTime value, SignalWindow window) {
+        if (value == null) {
+            return false;
+        }
+        return !value.isBefore(window.windowStart()) && !value.isAfter(window.windowEnd());
     }
 
     private boolean matchesAnyIdentifier(
@@ -399,5 +677,19 @@ public class SignalService {
 
     private boolean contains(Set<String> values, String candidate) {
         return candidate != null && !candidate.isBlank() && values.contains(candidate);
+    }
+
+    private record ChannelMetrics(
+            BigDecimal spend,
+            long impressions,
+            long clicks,
+            long touchpoints,
+            long attributedFundingCount,
+            List<Integer> expandedHistory,
+            Map<String, Object> trendPayload,
+            Map<String, Object> auctionPayload,
+            Map<String, Object> competitorPayload,
+            Map<String, Object> funnelQualityPayload
+    ) {
     }
 }
