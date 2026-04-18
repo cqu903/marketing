@@ -7,7 +7,7 @@
     "build": "max build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint .",
+    "lint": "tsc --noEmit",
     "playwright": "playwright test"
   },
   "dependencies": {

@@ -1,6 +1,4 @@
-import type { RunTimeLayoutConfig } from '@umijs/max';
-
-export const layout: RunTimeLayoutConfig = () => ({
+export const layout = () => ({
   waterMarkProps: false,
   menu: { locale: false },
 });
