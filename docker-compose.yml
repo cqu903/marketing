@@ -1,0 +1,2 @@
+# This project assumes an existing Docker MySQL service named `mysql` is already managed locally.
+services: {}

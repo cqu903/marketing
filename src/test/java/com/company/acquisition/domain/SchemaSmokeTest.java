@@ -1,0 +1,183 @@
+package com.company.acquisition.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.domain.acquisition.AttributionBridge;
+import com.company.acquisition.domain.funnel.FunnelEvent;
+import com.company.acquisition.domain.recommendations.Recommendation;
+import com.company.acquisition.domain.recommendations.RecommendationFeedback;
+import com.company.acquisition.domain.signals.KeywordMaster;
+import com.company.acquisition.domain.signals.MarketSignal;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import com.company.acquisition.AcquisitionDecisionApplication;
+
+class SchemaSmokeTest {
+
+    @Test
+    void domainClassesAreJpaEntitiesWithPrimaryKeys() {
+        assertJpaEntity(AcquisitionTouchpoint.class, "acquisition_touchpoints");
+        assertJpaEntity(AttributionBridge.class, "attribution_bridges");
+        assertJpaEntity(FunnelEvent.class, "funnel_events");
+        assertJpaEntity(KeywordMaster.class, "keyword_master");
+        assertJpaEntity(MarketSignal.class, "market_signals");
+        assertJpaEntity(Recommendation.class, "recommendations");
+        assertJpaEntity(RecommendationFeedback.class, "recommendation_feedback");
+    }
+
+    @Test
+    void jsonBackedFieldsUseMysqlJsonColumnDefinition() throws Exception {
+        assertJsonColumn(AcquisitionTouchpoint.class, "rawPayloadJson");
+        assertJsonColumn(AttributionBridge.class, "platformAttributionJson");
+        assertJsonColumn(AttributionBridge.class, "internalAttributionJson");
+        assertJsonColumn(FunnelEvent.class, "payloadJson");
+        assertJsonColumn(KeywordMaster.class, "metadataJson");
+        assertJsonColumn(MarketSignal.class, "metricsJson");
+        assertJsonColumn(Recommendation.class, "reasonCodesJson");
+        assertJsonColumn(Recommendation.class, "recommendationPayloadJson");
+        assertJsonColumn(RecommendationFeedback.class, "feedbackJson");
+    }
+
+    @Test
+    void touchpointRepositoryUsesSpringDataJpaContract() {
+        assertThat(JpaRepository.class.isAssignableFrom(AcquisitionTouchpointRepository.class)).isTrue();
+    }
+
+    @Test
+    void v1SchemaContainsCoreTablesAndNativeJsonColumns() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1__init_schema.sql"));
+
+        assertThat(sql).contains("CREATE TABLE acquisition_touchpoints");
+        assertThat(sql).contains("CREATE TABLE attribution_bridges");
+        assertThat(sql).contains("CREATE TABLE funnel_events");
+        assertThat(sql).contains("CREATE TABLE keyword_master");
+        assertThat(sql).contains("CREATE TABLE market_signals");
+        assertThat(sql).contains("CREATE TABLE recommendations");
+        assertThat(sql).contains("CREATE TABLE recommendation_feedback");
+        assertThat(sql).contains("platform_attribution_json JSON");
+        assertThat(sql).contains("internal_attribution_json JSON");
+        assertThat(sql).contains("payload_json JSON");
+        assertThat(sql).contains("reason_codes_json JSON");
+        assertThat(sql).contains("recommendation_payload_json JSON");
+        assertThat(sql.toUpperCase()).doesNotContain("IF NOT EXISTS");
+    }
+
+    @Test
+    void enumLikeColumnsUseExplicitLengthsAndNullability() throws Exception {
+        assertColumnShape(FunnelEvent.class, "eventType", false, 64);
+        assertColumnShape(KeywordMaster.class, "intentCategory", true, 64);
+        assertColumnShape(Recommendation.class, "actionType", false, 64);
+        assertColumnShape(Recommendation.class, "status", false, 32);
+        assertColumnShape(RecommendationFeedback.class, "decision", false, 64);
+    }
+
+    @Test
+    void appFlywayConfigAvoidsUnsafeBaselineOnMigrate() throws IOException {
+        String yaml = Files.readString(Path.of("src/main/resources/application.yml"));
+        assertThat(yaml).contains("spring:");
+        assertThat(yaml).contains("flyway:");
+        assertThat(yaml).contains("baseline-on-migrate: false");
+    }
+
+    @Test
+    void mavenFlywayPluginReadsDatasourceFromEnvironment() throws IOException {
+        String pom = Files.readString(Path.of("pom.xml"));
+        assertThat(pom).contains("<artifactId>flyway-maven-plugin</artifactId>");
+        assertThat(pom).contains("<configFile>${project.basedir}/.env</configFile>");
+        assertThat(pom).contains("<locations>");
+    }
+
+    @Test
+    void envExampleContainsFlywayDefaultsForMavenWorkflow() throws IOException {
+        String envExample = Files.readString(Path.of(".env.example"));
+        assertThat(envExample).contains("127.0.0.1");
+        assertThat(envExample).contains("flyway.url=");
+        assertThat(envExample).contains("flyway.user=");
+        assertThat(envExample).contains("flyway.password=");
+    }
+
+    @Test
+    void springDatasourceFallbackUsesLoopbackIp() throws IOException {
+        String yaml = Files.readString(Path.of("src/main/resources/application.yml"));
+        assertThat(yaml).contains("jdbc:mysql://127.0.0.1:3306/acquisition");
+    }
+
+    @Test
+    void applicationBootstrapEnablesScheduling() {
+        assertThat(AcquisitionDecisionApplication.class.isAnnotationPresent(EnableScheduling.class)).isTrue();
+    }
+
+    @Test
+    void workflowDocsAndConfigCoverTask9EndToEndSmokeFlow() throws IOException {
+        String readme = Files.readString(Path.of("README.md"));
+        assertThat(readme).contains("mvn test");
+        assertThat(readme).contains("mvn -q flyway:migrate");
+        assertThat(readme).contains("mvn -q -DskipTests package");
+
+        String yaml = Files.readString(Path.of("src/main/resources/application.yml"));
+        assertThat(yaml).contains("task:");
+        assertThat(yaml).contains("scheduling:");
+        assertThat(yaml).contains("thread-name-prefix:");
+
+        String pom = Files.readString(Path.of("pom.xml"));
+        assertThat(pom).contains("<artifactId>maven-enforcer-plugin</artifactId>");
+    }
+
+    private static void assertJpaEntity(Class<?> entityClass, String tableName) {
+        assertThat(entityClass.isAnnotationPresent(Entity.class)).isTrue();
+        assertThat(entityClass.getAnnotation(Table.class)).isNotNull();
+        assertThat(entityClass.getAnnotation(Table.class).name()).isEqualTo(tableName);
+        assertThat(hasIdField(entityClass)).isTrue();
+        assertThat(hasGeneratedIdField(entityClass)).isTrue();
+    }
+
+    private static boolean hasIdField(Class<?> entityClass) {
+        for (Field field : entityClass.getDeclaredFields()) {
+            if (field.isAnnotationPresent(Id.class)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasGeneratedIdField(Class<?> entityClass) {
+        for (Field field : entityClass.getDeclaredFields()) {
+            if (field.isAnnotationPresent(Id.class) && field.isAnnotationPresent(GeneratedValue.class)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void assertJsonColumn(Class<?> entityClass, String fieldName) throws Exception {
+        Field field = entityClass.getDeclaredField(fieldName);
+        Column column = field.getAnnotation(Column.class);
+        assertThat(column).isNotNull();
+        assertThat(column.columnDefinition().toLowerCase()).isEqualTo("json");
+    }
+
+    private static void assertColumnShape(
+            Class<?> entityClass,
+            String fieldName,
+            boolean nullable,
+            int length
+    ) throws Exception {
+        Field field = entityClass.getDeclaredField(fieldName);
+        Column column = field.getAnnotation(Column.class);
+        assertThat(column).isNotNull();
+        assertThat(column.nullable()).isEqualTo(nullable);
+        assertThat(column.length()).isEqualTo(length);
+    }
+}

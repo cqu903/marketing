@@ -1,0 +1,33 @@
+acquisition:
+  database-url: ${ACQUISITION_DATABASE_URL:jdbc:mysql://127.0.0.1:3306/acquisition?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+  database-username: ${ACQUISITION_DATABASE_USERNAME:root}
+  database-password: ${ACQUISITION_DATABASE_PASSWORD:123321qQ}
+  ingestion:
+    cron: ${ACQUISITION_INGESTION_CRON:0 0/15 * * * *}
+  signals:
+    cron: ${ACQUISITION_SIGNALS_CRON:0 0 * * * *}
+  recommendations:
+    cron: ${ACQUISITION_RECOMMENDATIONS_CRON:0 0 8 * * *}
+
+spring:
+  datasource:
+    url: ${acquisition.database-url}
+    username: ${acquisition.database-username}
+    password: ${acquisition.database-password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+  task:
+    scheduling:
+      pool:
+        size: ${ACQUISITION_SCHEDULER_POOL_SIZE:2}
+      thread-name-prefix: acquisition-scheduler-
