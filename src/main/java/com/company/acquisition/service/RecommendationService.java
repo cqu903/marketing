@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -46,6 +47,7 @@ public class RecommendationService {
     private final double monthlyBudgetCap;
     private final boolean competitorEnabled;
 
+    @Autowired
     public RecommendationService(
             MarketSignalRepository marketSignalRepository,
             KeywordMasterRepository keywordMasterRepository,

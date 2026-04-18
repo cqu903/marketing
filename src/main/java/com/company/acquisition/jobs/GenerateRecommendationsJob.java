@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +22,7 @@ public class GenerateRecommendationsJob {
     private final JobRunService jobRunService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Autowired
     public GenerateRecommendationsJob(
             RecommendationRepository recommendationRepository,
             RecommendationService recommendationService,

@@ -18,6 +18,7 @@ import com.company.acquisition.repository.RecommendationRepository;
 import com.company.acquisition.service.SampleDataSeeder;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
 
@@ -72,6 +73,32 @@ class AcquisitionDecisionApplicationTest {
         verify(anomaliesJob, never()).detectHourly();
     }
 
+    @Test
+    void overloadedScheduledJobsMarkRuntimeConstructorForAutowiredSelection() throws Exception {
+        assertAutowiredRuntimeConstructor(IngestChannelsJob.class, com.company.acquisition.service.IngestionService.class,
+                com.company.acquisition.service.JobRunService.class);
+        assertAutowiredRuntimeConstructor(IngestFunnelEventsJob.class, com.company.acquisition.service.FunnelEventIngestionService.class,
+                com.company.acquisition.service.JobRunService.class, java.time.Duration.class);
+        assertAutowiredRuntimeConstructor(BuildAttributionBridgesJob.class, com.company.acquisition.service.AttributionService.class,
+                com.company.acquisition.service.JobRunService.class);
+        assertAutowiredRuntimeConstructor(GenerateRecommendationsJob.class, com.company.acquisition.repository.RecommendationRepository.class,
+                com.company.acquisition.service.RecommendationService.class, com.company.acquisition.service.JobRunService.class);
+        assertAutowiredRuntimeConstructor(DetectAnomaliesJob.class, com.company.acquisition.service.AnomalyDetectionService.class,
+                com.company.acquisition.service.JobRunService.class);
+        assertAutowiredRuntimeConstructor(com.company.acquisition.service.SignalService.class,
+                com.company.acquisition.repository.AcquisitionTouchpointRepository.class,
+                com.company.acquisition.repository.AttributionBridgeRepository.class,
+                com.company.acquisition.repository.FunnelEventRepository.class);
+        assertAutowiredRuntimeConstructor(com.company.acquisition.service.RecommendationService.class,
+                com.company.acquisition.repository.MarketSignalRepository.class,
+                com.company.acquisition.repository.KeywordMasterRepository.class,
+                com.fasterxml.jackson.databind.ObjectMapper.class,
+                double.class,
+                double.class,
+                double.class,
+                boolean.class);
+    }
+
     private static <T> ObjectProvider<T> provider(T value) {
         return new ObjectProvider<>() {
             @Override
@@ -94,5 +121,12 @@ class AcquisitionDecisionApplicationTest {
                 return value;
             }
         };
+    }
+
+    private static void assertAutowiredRuntimeConstructor(Class<?> type, Class<?>... parameterTypes) throws Exception {
+        var constructor = type.getDeclaredConstructor(parameterTypes);
+        org.assertj.core.api.Assertions.assertThat(constructor.isAnnotationPresent(Autowired.class))
+                .as("Expected @Autowired on %s runtime constructor", type.getSimpleName())
+                .isTrue();
     }
 }

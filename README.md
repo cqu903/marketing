@@ -203,6 +203,40 @@ Useful review endpoints:
   7. generates recommendations
   8. detects anomalies
 
+## 8.1 Startup skill
+
+This repo also includes a local startup skill at `/.agents/skills/startup`.
+
+Available scripts:
+
+- Start services:
+  ```bash
+  bash .agents/skills/startup/scripts/start_project.sh
+  ```
+- Check status:
+  ```bash
+  bash .agents/skills/startup/scripts/status_project.sh
+  ```
+- Stop backend:
+  ```bash
+  bash .agents/skills/startup/scripts/stop_project.sh
+  ```
+
+What it does:
+
+- loads `ACQUISITION_*` variables from `.env`
+- runs Flyway migration
+- packages the app
+- starts the Spring Boot backend from the built jar
+- checks `http://localhost:8080/health`
+- reports frontend as `not_present` when no dedicated frontend app exists
+
+Useful runtime files:
+
+- backend log: `.ralph/startup-backend.log`
+- package log: `.ralph/startup-package.log`
+- backend pid: `.ralph/startup-backend.pid`
+
 ## 9. Common startup problems
 
 ### MySQL connection failure

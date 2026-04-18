@@ -206,6 +206,40 @@ curl -s http://localhost:8080/reports/summary
   7. 生成 recommendations
   8. 检测 anomalies
 
+## 十点一、startup skill
+
+当前仓库还提供了一个本地启动 skill，位置在 `/.agents/skills/startup`。
+
+可用脚本：
+
+- 启动服务：
+  ```bash
+  bash .agents/skills/startup/scripts/start_project.sh
+  ```
+- 查看状态：
+  ```bash
+  bash .agents/skills/startup/scripts/status_project.sh
+  ```
+- 停止后端：
+  ```bash
+  bash .agents/skills/startup/scripts/stop_project.sh
+  ```
+
+它会执行的事情：
+
+- 从 `.env` 中加载 `ACQUISITION_*` 变量
+- 执行 Flyway migration
+- 打包应用
+- 用打出来的 jar 启动 Spring Boot 后端
+- 检查 `http://localhost:8080/health`
+- 如果仓库里没有独立前端应用，就把前端状态报告为 `not_present`
+
+常用运行时文件：
+
+- 后端日志：`.ralph/startup-backend.log`
+- 打包日志：`.ralph/startup-package.log`
+- 后端 pid：`.ralph/startup-backend.pid`
+
 ## 十一、常见启动问题
 
 ### 1. MySQL 连接失败

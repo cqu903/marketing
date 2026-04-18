@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ public class IngestFunnelEventsJob {
     private final Duration lookback;
     private final Clock clock;
 
+    @Autowired
     public IngestFunnelEventsJob(
             FunnelEventIngestionService funnelEventIngestionService,
             JobRunService jobRunService,
