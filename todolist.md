@@ -53,7 +53,7 @@
 - [ ] 为归因结果增加冲突标签：`platform_strong_business_strong`、`platform_strong_business_weak`、`platform_weak_business_strong`、`platform_weak_business_weak`。
 - [x] 增加归因时序规则，保证触点发生时间早于漏斗转化时间，避免错误串联。
 - [ ] 增加同一用户多触点、多申请、多 loan 的归因测试，覆盖晚到事件与部分 ID 缺失场景。
-- [ ] 增加归因桥查询与分析能力，支持回溯到 channel / campaign / ad group / keyword。
+- [x] 增加归因桥查询与分析能力，支持回溯到 channel / campaign / ad group / keyword。
 
 当前实现说明：
 - `src/main/java/com/company/acquisition/service/AttributionService.java` 目前只做最简单的事件匹配。

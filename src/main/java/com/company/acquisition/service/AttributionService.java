@@ -64,6 +64,29 @@ public class AttributionService {
         }
     }
 
+    public List<Map<String, Object>> findBridgeDrilldown(
+            String channel,
+            String campaignId,
+            String adGroupId,
+            String keywordId
+    ) {
+        return attributionBridgeRepository.findAll().stream()
+                .map(this::toDrilldown)
+                .filter(item -> matchesFilter(channel, (String) item.get("channel")))
+                .filter(item -> matchesFilter(campaignId, (String) item.get("campaign_id")))
+                .filter(item -> matchesFilter(adGroupId, (String) item.get("ad_group_id")))
+                .filter(item -> matchesFilter(keywordId, (String) item.get("keyword_id")))
+                .sorted(Comparator.comparing(
+                                (Map<String, Object> item) -> (OffsetDateTime) item.get("resolved_at"),
+                                Comparator.nullsLast(Comparator.naturalOrder())
+                        )
+                        .thenComparing(
+                                (Map<String, Object> item) -> (Long) item.get("bridge_id"),
+                                Comparator.nullsLast(Long::compareTo)
+                        ))
+                .toList();
+    }
+
     public static AttributionBridgeResult buildAttributionBridge(
             Map<String, String> touchpoint,
             Map<String, String> funnelEvent
@@ -124,6 +147,27 @@ public class AttributionService {
         bridge.setInternalAttributionJson(writeJson(result.internalAttribution()));
         bridge.setResolvedAt(result.resolvedAt());
         return bridge;
+    }
+
+    private Map<String, Object> toDrilldown(AttributionBridge bridge) {
+        Map<String, String> platformAttribution = readJsonMap(bridge.getPlatformAttributionJson());
+        Map<String, String> internalAttribution = readJsonMap(bridge.getInternalAttributionJson());
+
+        Map<String, Object> drilldown = new LinkedHashMap<>();
+        drilldown.put("bridge_id", bridge.getId());
+        drilldown.put("touchpoint_id", bridge.getTouchpointId());
+        drilldown.put("funnel_event_id", bridge.getFunnelEventId());
+        drilldown.put("user_id", bridge.getUserId());
+        drilldown.put("application_id", firstNonBlank(bridge.getApplicationId(), internalAttribution.get("application_id")));
+        drilldown.put("loan_id", firstNonBlank(bridge.getLoanId(), internalAttribution.get("loan_id")));
+        drilldown.put("channel", firstNonBlank(platformAttribution.get("channel"), internalAttribution.get("channel")));
+        drilldown.put("campaign_id", firstNonBlank(platformAttribution.get("campaign_id"), internalAttribution.get("campaign_id")));
+        drilldown.put("ad_group_id", firstNonBlank(platformAttribution.get("ad_group_id"), internalAttribution.get("ad_group_id")));
+        drilldown.put("keyword_id", firstNonBlank(platformAttribution.get("keyword_id"), internalAttribution.get("keyword_id")));
+        drilldown.put("resolved_at", bridge.getResolvedAt());
+        drilldown.put("platform_attribution", platformAttribution);
+        drilldown.put("internal_attribution", internalAttribution);
+        return drilldown;
     }
 
     private FunnelEvent findMatchingEvent(AcquisitionTouchpoint touchpoint, List<FunnelEvent> funnelEvents) {
@@ -237,6 +281,28 @@ public class AttributionService {
         } catch (Exception exception) {
             return Map.of();
         }
+    }
+
+    private Map<String, String> readJsonMap(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> payload = objectMapper.readValue(payloadJson, JSON_MAP);
+            Map<String, String> values = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry : payload.entrySet()) {
+                if (entry.getValue() instanceof String stringValue && !stringValue.isBlank()) {
+                    values.put(entry.getKey(), stringValue);
+                }
+            }
+            return Map.copyOf(values);
+        } catch (Exception exception) {
+            return Map.of();
+        }
+    }
+
+    private boolean matchesFilter(String filter, String value) {
+        return filter == null || filter.isBlank() || filter.equalsIgnoreCase(value);
     }
 
     private boolean sameValue(String left, String right) {

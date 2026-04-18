@@ -13,7 +13,9 @@ import com.company.acquisition.repository.AttributionBridgeRepository;
 import com.company.acquisition.repository.FunnelEventRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
+import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -154,6 +156,72 @@ class PersistedAttributionServiceTest {
         assertThat(bridge.getLoanId()).isEqualTo("loan-2");
     }
 
+    @Test
+    void findBridgeDrilldownFiltersBySourceAndReturnsSourceDimensions() throws Exception {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        FunnelEventRepository funnelEventRepository = Mockito.mock(FunnelEventRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        AttributionService attributionService = new AttributionService(
+                touchpointRepository,
+                funnelEventRepository,
+                attributionBridgeRepository,
+                new ObjectMapper()
+        );
+
+        when(attributionBridgeRepository.findAll()).thenReturn(List.of(
+                bridge(
+                        91L,
+                        11L,
+                        21L,
+                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\"}",
+                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\",\"application_id\":\"app-1\",\"loan_id\":\"loan-1\"}",
+                        "2026-04-18T11:00:00Z"
+                ),
+                bridge(
+                        92L,
+                        12L,
+                        22L,
+                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\"}",
+                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\",\"application_id\":\"app-2\"}",
+                        "2026-04-18T12:00:00Z"
+                ),
+                bridge(
+                        93L,
+                        13L,
+                        23L,
+                        "{\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\"}",
+                        "{\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\",\"application_id\":\"app-9\"}",
+                        "2026-04-18T13:00:00Z"
+                )
+        ));
+
+        Method method = AttributionService.class.getMethod(
+                "findBridgeDrilldown",
+                String.class,
+                String.class,
+                String.class,
+                String.class
+        );
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> results = (List<Map<String, Object>>) method.invoke(
+                attributionService,
+                "google",
+                "campaign-1",
+                "ad-group-1",
+                "keyword-1"
+        );
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst()).containsEntry("bridge_id", 91L);
+        assertThat(results.getFirst()).containsEntry("touchpoint_id", 11L);
+        assertThat(results.getFirst()).containsEntry("funnel_event_id", 21L);
+        assertThat(results.getFirst()).containsEntry("channel", "google");
+        assertThat(results.getFirst()).containsEntry("campaign_id", "campaign-1");
+        assertThat(results.getFirst()).containsEntry("ad_group_id", "ad-group-1");
+        assertThat(results.getFirst()).containsEntry("keyword_id", "keyword-1");
+    }
+
     private static AcquisitionTouchpoint storedTouchpoint(Long id, String userId, String applicationId) {
         AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
         touchpoint.setId(id);
@@ -197,5 +265,23 @@ class PersistedAttributionServiceTest {
         event.setLoanId(loanId);
         event.setPayloadJson(payloadJson);
         return event;
+    }
+
+    private static AttributionBridge bridge(
+            Long id,
+            Long touchpointId,
+            Long funnelEventId,
+            String platformAttributionJson,
+            String internalAttributionJson,
+            String resolvedAt
+    ) {
+        AttributionBridge bridge = new AttributionBridge();
+        bridge.setId(id);
+        bridge.setTouchpointId(touchpointId);
+        bridge.setFunnelEventId(funnelEventId);
+        bridge.setPlatformAttributionJson(platformAttributionJson);
+        bridge.setInternalAttributionJson(internalAttributionJson);
+        bridge.setResolvedAt(OffsetDateTime.parse(resolvedAt));
+        return bridge;
     }
 }
