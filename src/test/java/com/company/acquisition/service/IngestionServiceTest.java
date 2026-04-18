@@ -1,6 +1,7 @@
 package com.company.acquisition.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.never;
@@ -192,6 +193,85 @@ class IngestionServiceTest {
 
         ingestionService.ingestGoogle();
 
+        verify(touchpointRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void ingestAllChannelsSkipsInvalidRowsAndReportsValidationErrors() {
+        GoogleAdsClient googleAdsClient = Mockito.mock(GoogleAdsClient.class);
+        MetaAdsClient metaAdsClient = Mockito.mock(MetaAdsClient.class);
+        AppleSearchAdsClient appleSearchAdsClient = Mockito.mock(AppleSearchAdsClient.class);
+        GooglePlayClient googlePlayClient = Mockito.mock(GooglePlayClient.class);
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        IngestionService ingestionService = new IngestionService(
+                googleAdsClient,
+                metaAdsClient,
+                appleSearchAdsClient,
+                googlePlayClient,
+                touchpointRepository,
+                new ObjectMapper()
+        );
+
+        OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T11:30:00Z");
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(
+                googleRow("valid-campaign", touchTime),
+                Map.ofEntries(
+                        Map.entry("campaign_id", "missing-time"),
+                        Map.entry("ad_group_id", "missing-time-group"),
+                        Map.entry("keyword_id", "missing-time-keyword")
+                )
+        ));
+        when(metaAdsClient.fetchRows()).thenReturn(List.of(Map.ofEntries(
+                Map.entry("campaign_id", "bad-time"),
+                Map.entry("ad_set_id", "bad-time-group"),
+                Map.entry("ad_id", "bad-time-ad"),
+                Map.entry("touch_time", "not-a-time")
+        )));
+        when(appleSearchAdsClient.fetchRows()).thenReturn(List.of());
+        when(googlePlayClient.fetchRows()).thenReturn(List.of());
+        when(touchpointRepository.findExistingIngestionFingerprints(anySet())).thenReturn(Set.of());
+        when(touchpointRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        IngestionService.IngestionReport report = ingestionService.ingestAllChannels();
+
+        ArgumentCaptor<List<AcquisitionTouchpoint>> saved = ArgumentCaptor.forClass(List.class);
+        verify(touchpointRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+        assertThat(saved.getValue().getFirst().getCampaignId()).isEqualTo("valid-campaign");
+        assertThat(report.persistedCount()).isEqualTo(1);
+        assertThat(report.emptyChannels()).containsExactlyInAnyOrder("apple_search_ads", "google_play");
+        assertThat(report.validationErrors()).hasSize(2);
+        assertThat(report.validationErrors())
+                .anySatisfy(error -> {
+                    assertThat(error.channel()).isEqualTo("google");
+                    assertThat(error.reason()).contains("Missing required field 'touch_time'");
+                })
+                .anySatisfy(error -> {
+                    assertThat(error.channel()).isEqualTo("meta");
+                    assertThat(error.reason()).contains("touch_time");
+                });
+    }
+
+    @Test
+    void ingestGoogleFailsFastWhenConnectorThrows() {
+        GoogleAdsClient googleAdsClient = Mockito.mock(GoogleAdsClient.class);
+        MetaAdsClient metaAdsClient = Mockito.mock(MetaAdsClient.class);
+        AppleSearchAdsClient appleSearchAdsClient = Mockito.mock(AppleSearchAdsClient.class);
+        GooglePlayClient googlePlayClient = Mockito.mock(GooglePlayClient.class);
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        IngestionService ingestionService = new IngestionService(
+                googleAdsClient,
+                metaAdsClient,
+                appleSearchAdsClient,
+                googlePlayClient,
+                touchpointRepository,
+                new ObjectMapper()
+        );
+        when(googleAdsClient.fetchRows()).thenThrow(new IllegalStateException("connector offline"));
+
+        assertThatThrownBy(ingestionService::ingestGoogle)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("connector offline");
         verify(touchpointRepository, never()).saveAll(anyList());
     }
 

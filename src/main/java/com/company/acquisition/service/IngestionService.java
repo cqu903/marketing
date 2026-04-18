@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.time.format.DateTimeParseException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -105,21 +106,39 @@ public class IngestionService {
         this.objectMapper = objectMapper;
     }
 
-    public void ingestAllChannels() {
+    public IngestionReport ingestAllChannels() {
         List<AcquisitionTouchpoint> normalized = new ArrayList<>();
-        normalized.addAll(normalizeRows("google", googleAdsClient.fetchRows()));
-        normalized.addAll(normalizeRows("meta", metaAdsClient.fetchRows()));
-        normalized.addAll(normalizeRows("apple_search_ads", appleSearchAdsClient.fetchRows()));
-        normalized.addAll(normalizeRows("google_play", googlePlayClient.fetchRows()));
+        List<String> emptyChannels = new ArrayList<>();
+        List<IngestionValidationError> validationErrors = new ArrayList<>();
+
+        IngestionChannelResult googleResult = ingestChannel("google", googleAdsClient.fetchRows());
+        IngestionChannelResult metaResult = ingestChannel("meta", metaAdsClient.fetchRows());
+        IngestionChannelResult appleResult = ingestChannel("apple_search_ads", appleSearchAdsClient.fetchRows());
+        IngestionChannelResult googlePlayResult = ingestChannel("google_play", googlePlayClient.fetchRows());
+
+        normalized.addAll(googleResult.touchpoints());
+        normalized.addAll(metaResult.touchpoints());
+        normalized.addAll(appleResult.touchpoints());
+        normalized.addAll(googlePlayResult.touchpoints());
+        emptyChannels.addAll(googleResult.emptyChannels());
+        emptyChannels.addAll(metaResult.emptyChannels());
+        emptyChannels.addAll(appleResult.emptyChannels());
+        emptyChannels.addAll(googlePlayResult.emptyChannels());
+        validationErrors.addAll(googleResult.validationErrors());
+        validationErrors.addAll(metaResult.validationErrors());
+        validationErrors.addAll(appleResult.validationErrors());
+        validationErrors.addAll(googlePlayResult.validationErrors());
+
         normalized = filterNewTouchpoints(normalized);
 
         if (!normalized.isEmpty()) {
             touchpointRepository.saveAll(normalized);
         }
+        return new IngestionReport(normalized.size(), List.copyOf(emptyChannels), List.copyOf(validationErrors));
     }
 
     public void ingestGoogle() {
-        List<AcquisitionTouchpoint> normalized = normalizeRows("google", googleAdsClient.fetchRows());
+        List<AcquisitionTouchpoint> normalized = ingestChannel("google", googleAdsClient.fetchRows()).touchpoints();
         normalized = filterNewTouchpoints(normalized);
 
         if (!normalized.isEmpty()) {
@@ -135,6 +154,24 @@ public class IngestionService {
         return rows.stream()
                 .map(row -> normalizeRow(channel, row))
                 .collect(Collectors.toList());
+    }
+
+    private IngestionChannelResult ingestChannel(String channel, List<Map<String, String>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return new IngestionChannelResult(List.of(), List.of(channel), List.of());
+        }
+
+        List<AcquisitionTouchpoint> touchpoints = new ArrayList<>();
+        List<IngestionValidationError> validationErrors = new ArrayList<>();
+        for (int index = 0; index < rows.size(); index++) {
+            Map<String, String> row = rows.get(index);
+            try {
+                touchpoints.add(normalizeRow(channel, row));
+            } catch (IllegalArgumentException exception) {
+                validationErrors.add(new IngestionValidationError(channel, index, exception.getMessage()));
+            }
+        }
+        return new IngestionChannelResult(touchpoints, List.of(), validationErrors);
     }
 
     private List<AcquisitionTouchpoint> filterNewTouchpoints(List<AcquisitionTouchpoint> normalized) {
@@ -170,10 +207,32 @@ public class IngestionService {
         touchpoint.setDevicePlatform(fieldMapping.read(row, fieldMapping.devicePlatformKeys()));
         touchpoint.setGeography(fieldMapping.read(row, fieldMapping.geographyKeys()));
         touchpoint.setKeywordTextSnapshot(fieldMapping.read(row, fieldMapping.keywordTextKeys()));
-        touchpoint.setTouchTime(OffsetDateTime.parse(fieldMapping.readRequired(row, fieldMapping.touchTimeKeys(), "touch_time")));
+        String touchTimeValue = fieldMapping.readRequired(row, fieldMapping.touchTimeKeys(), "touch_time");
+        try {
+            touchpoint.setTouchTime(OffsetDateTime.parse(touchTimeValue));
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("Invalid touch_time value '" + touchTimeValue + "'", exception);
+        }
         touchpoint.setRawPayloadJson(toJson(row));
         touchpoint.setIngestionFingerprint(buildIngestionFingerprint(touchpoint));
         return touchpoint;
+    }
+
+    public record IngestionReport(
+            long persistedCount,
+            List<String> emptyChannels,
+            List<IngestionValidationError> validationErrors
+    ) {
+    }
+
+    public record IngestionValidationError(String channel, int rowIndex, String reason) {
+    }
+
+    private record IngestionChannelResult(
+            List<AcquisitionTouchpoint> touchpoints,
+            List<String> emptyChannels,
+            List<IngestionValidationError> validationErrors
+    ) {
     }
 
     static String buildIngestionFingerprint(AcquisitionTouchpoint touchpoint) {
