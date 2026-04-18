@@ -50,7 +50,8 @@ class KeywordMasterServiceTest {
                         KeywordMaster::getIntentType,
                         KeywordMaster::getTheme,
                         KeywordMaster::getKeywordCluster,
-                        KeywordMaster::getChannelApplicability
+                        KeywordMaster::getChannelApplicability,
+                        KeywordMaster::getStatus
                 )
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(
@@ -59,7 +60,8 @@ class KeywordMasterServiceTest {
                                 "brand_defense",
                                 "brand",
                                 "brand-core",
-                                "web"
+                                "web",
+                                "watchlist"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
                                 "loan app",
@@ -67,7 +69,8 @@ class KeywordMasterServiceTest {
                                 "high_intent_generic",
                                 "lending",
                                 "generic-high-intent",
-                                "web_and_app"
+                                "web_and_app",
+                                "priority"
                         )
                 );
     }
@@ -112,6 +115,7 @@ class KeywordMasterServiceTest {
         KeywordMaster saved = captor.getValue().getFirst();
         assertThat(saved).isSameAs(existing);
         assertThat(saved.getChannelApplicability()).isEqualTo("web_and_app");
+        assertThat(saved.getStatus()).isEqualTo("priority");
         assertThat(saved.getLastSeenAt()).isEqualTo(OffsetDateTime.parse("2026-04-18T12:00:00Z"));
     }
 
@@ -124,13 +128,15 @@ class KeywordMasterServiceTest {
                 touchpoint("apple_search_ads", "Ralph App Login", "2026-04-18T08:15:00Z"),
                 touchpoint("google", "MoneyLion Alternative", "2026-04-18T08:30:00Z"),
                 touchpoint("meta", "Instant Cash Advance", "2026-04-18T08:45:00Z"),
-                touchpoint("google", "How to improve credit before applying", "2026-04-18T09:00:00Z")
+                touchpoint("google", "How to improve credit before applying", "2026-04-18T09:00:00Z"),
+                touchpoint("google", "Loan Customer Service Number", "2026-04-18T09:15:00Z")
         ));
         when(keywordMasterRepository.findByNormalizedKeyword("ralph")).thenReturn(Optional.empty());
         when(keywordMasterRepository.findByNormalizedKeyword("ralph app login")).thenReturn(Optional.empty());
         when(keywordMasterRepository.findByNormalizedKeyword("moneylion alternative")).thenReturn(Optional.empty());
         when(keywordMasterRepository.findByNormalizedKeyword("instant cash advance")).thenReturn(Optional.empty());
         when(keywordMasterRepository.findByNormalizedKeyword("how to improve credit before applying")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("loan customer service number")).thenReturn(Optional.empty());
         when(keywordMasterRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
 
         KeywordMasterService service = new KeywordMasterService(
@@ -149,7 +155,8 @@ class KeywordMasterServiceTest {
                         KeywordMaster::getIntentCategory,
                         KeywordMaster::getIntentType,
                         KeywordMaster::getTheme,
-                        KeywordMaster::getKeywordCluster
+                        KeywordMaster::getKeywordCluster,
+                        KeywordMaster::getStatus
                 )
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(
@@ -157,35 +164,48 @@ class KeywordMasterServiceTest {
                                 "brand",
                                 "brand_core",
                                 "brand",
-                                "brand-core"
+                                "brand-core",
+                                "watchlist"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
                                 "ralph app login",
                                 "defense",
                                 "brand_defense",
                                 "brand",
-                                "brand-defense"
+                                "brand-defense",
+                                "watchlist"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
                                 "moneylion alternative",
                                 "competitor",
                                 "competitor_conquest",
                                 "competition",
-                                "competitor-watch"
+                                "competitor-watch",
+                                "watchlist"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
                                 "instant cash advance",
                                 "generic",
                                 "high_intent_generic",
                                 "lending",
-                                "generic-high-intent"
+                                "generic-high-intent",
+                                "priority"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
                                 "how to improve credit before applying",
                                 "exploratory",
                                 "exploratory_long_tail",
                                 "discovery",
-                                "exploratory-long-tail"
+                                "exploratory-long-tail",
+                                "experimental"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "loan customer service number",
+                                "negative",
+                                "negative_candidate",
+                                "exclusion",
+                                "negative-candidate",
+                                "negative_candidate"
                         )
                 );
     }

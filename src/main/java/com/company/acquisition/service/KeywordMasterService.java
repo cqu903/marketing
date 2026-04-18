@@ -26,6 +26,12 @@ public class KeywordMasterService {
     private static final Set<String> BRAND_TOKENS = Set.of("brand", "company", "ralph");
     private static final Set<String> DEFENSE_TOKENS = Set.of("app", "login", "official", "site", "website", "download");
     private static final Set<String> EXPLORATORY_TOKENS = Set.of("how", "what", "why", "guide", "tips", "before", "improve", "best");
+    private static final Set<String> NEGATIVE_TOKENS = Set.of(
+            "customer", "service", "support", "complaint", "complaints", "review", "reviews", "job", "jobs", "career", "careers"
+    );
+    private static final Set<String> MANAGED_KEYWORD_STATUSES = Set.of(
+            "watchlist", "priority", "experimental", "negative_candidate"
+    );
 
     private final AcquisitionTouchpointRepository touchpointRepository;
     private final KeywordMasterRepository keywordMasterRepository;
@@ -96,9 +102,7 @@ public class KeywordMasterService {
         keywordMaster.setTheme(classification.theme());
         keywordMaster.setKeywordCluster(classification.keywordCluster());
         keywordMaster.setChannelApplicability(channelApplicability);
-        if (keywordMaster.getStatus() == null || keywordMaster.getStatus().isBlank()) {
-            keywordMaster.setStatus("active");
-        }
+        keywordMaster.setStatus(resolveStatus(keywordMaster.getStatus(), classification));
         keywordMaster.setMetadataJson(writeMetadata(normalizedKeyword, touchpoints, classification));
         keywordMaster.setActive(true);
         keywordMaster.setFirstSeenAt(resolveFirstSeen(keywordMaster.getFirstSeenAt(), firstSeenAt));
@@ -116,6 +120,11 @@ public class KeywordMasterService {
                 || normalizedKeyword.contains(" alternative ");
         boolean hasExploratoryToken = tokens.stream().anyMatch(EXPLORATORY_TOKENS::contains);
         boolean hasHighIntentToken = tokens.stream().anyMatch(HIGH_INTENT_TOKENS::contains);
+        boolean hasNegativeToken = tokens.stream().anyMatch(NEGATIVE_TOKENS::contains);
+
+        if (hasNegativeToken) {
+            return new KeywordClassification("negative", "negative_candidate", "exclusion", "negative-candidate");
+        }
 
         if (hasBrandToken && hasDefenseToken) {
             return new KeywordClassification("defense", "brand_defense", "brand", "brand-defense");
@@ -158,6 +167,22 @@ public class KeywordMasterService {
             return "app";
         }
         return "web";
+    }
+
+    private String resolveStatus(String existingStatus, KeywordClassification classification) {
+        if (existingStatus != null && !existingStatus.isBlank()) {
+            String normalizedExistingStatus = existingStatus.trim().toLowerCase(Locale.ROOT);
+            if (MANAGED_KEYWORD_STATUSES.contains(normalizedExistingStatus)) {
+                return normalizedExistingStatus;
+            }
+        }
+
+        return switch (classification.intentCategory()) {
+            case "brand", "defense", "competitor" -> "watchlist";
+            case "generic" -> "priority";
+            case "negative" -> "negative_candidate";
+            default -> "experimental";
+        };
     }
 
     private String writeMetadata(
