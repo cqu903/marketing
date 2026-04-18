@@ -225,6 +225,31 @@ class RecommendationServiceTest {
     }
 
     @Test
+    void generateDailyRecommendationsDeduplicatesSameDaySignalsByChannelAndKeyword() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                risingMarketSignalForDate(LocalDate.now(), "google", "loan app", 1),
+                risingMarketSignalForDate(LocalDate.now(), "google", "loan app", 2),
+                risingMarketSignalForDate(LocalDate.now(), "meta", "loan app", 2)
+        ));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster("loan app", "generic")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(2);
+        assertThat(results).extracting(RecommendationService.RecommendationResult::channel)
+                .containsExactlyInAnyOrder("google", "meta");
+    }
+
+    @Test
     void buildSignalsJobPersistsSignalsToMarketSignalsRepository() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         when(marketSignalRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));

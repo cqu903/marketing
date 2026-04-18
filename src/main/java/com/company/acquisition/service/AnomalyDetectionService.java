@@ -99,7 +99,16 @@ public class AnomalyDetectionService {
                 ));
             }
         }
-        return alerts;
+        return alerts.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        alert -> alert.getAlertType() + "::" + alert.getChannel() + "::" + alert.getKeywordId(),
+                        alert -> alert,
+                        (left, right) -> right,
+                        java.util.LinkedHashMap::new
+                ))
+                .values()
+                .stream()
+                .toList();
     }
 
     private AnomalyAlert buildAlert(

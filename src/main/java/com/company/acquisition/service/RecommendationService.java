@@ -48,6 +48,14 @@ public class RecommendationService {
     public List<RecommendationResult> generateDailyRecommendations() {
         return marketSignalRepository.findAll().stream()
                 .filter(signal -> LocalDate.now().equals(signal.getSignalDate()))
+                .collect(java.util.stream.Collectors.toMap(
+                        signal -> signal.getChannel() + "::" + signal.getKeywordId(),
+                        signal -> signal,
+                        this::preferHigherFundingSignal,
+                        java.util.LinkedHashMap::new
+                ))
+                .values()
+                .stream()
                 .map(this::toRecommendation)
                 .toList();
     }
@@ -172,5 +180,11 @@ public class RecommendationService {
             return Double.parseDouble(stringValue);
         }
         return 0.0;
+    }
+
+    private MarketSignal preferHigherFundingSignal(MarketSignal left, MarketSignal right) {
+        double leftFunding = toDouble(readJsonMap(left.getMetricsJson()).get("attributed_funding_count"));
+        double rightFunding = toDouble(readJsonMap(right.getMetricsJson()).get("attributed_funding_count"));
+        return rightFunding >= leftFunding ? right : left;
     }
 }

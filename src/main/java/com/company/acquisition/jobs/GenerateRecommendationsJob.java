@@ -58,7 +58,7 @@ public class GenerateRecommendationsJob {
         recommendation.setExternalRecommendationId(recommendationResult.recommendationId());
         recommendation.setRecommendationDate(recommendationResult.recommendationDate());
         recommendation.setChannel(recommendationResult.channel());
-        recommendation.setKeywordId(null);
+        recommendation.setKeywordId(recommendationResult.keyword());
         recommendation.setActionType(recommendationResult.actionType());
         recommendation.setReasonCodesJson(writeJson(recommendationResult.reasonCodes()));
         recommendation.setRecommendationPayloadJson(writeJson(Map.of(

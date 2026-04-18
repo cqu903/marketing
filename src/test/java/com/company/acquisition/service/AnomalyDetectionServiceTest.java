@@ -80,6 +80,27 @@ class AnomalyDetectionServiceTest {
         assertThat(alerts.getFirst().getAlertType()).isEqualTo("missing_market_signals");
     }
 
+    @Test
+    void detectAlertsDeduplicatesSameDayKeywordAlerts() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        AnomalyDetectionService service = new AnomalyDetectionService(
+                marketSignalRepository,
+                anomalyAlertRepository,
+                new ObjectMapper(),
+                4000,
+                50
+        );
+
+        List<AnomalyAlert> alerts = service.detectAlerts(List.of(
+                signal("google", "loan app", 9000, 80, 1),
+                signal("google", "loan app", 9500, 90, 1)
+        ));
+
+        assertThat(alerts).hasSize(1);
+        assertThat(alerts.getFirst().getAlertType()).isEqualTo("cpa_spike");
+    }
+
     private static MarketSignal signal(String channel, String keywordId, int spend, long clicks, int fundingCount) {
         MarketSignal signal = new MarketSignal();
         signal.setSignalDate(LocalDate.of(2026, 4, 18));

@@ -45,6 +45,7 @@ class GenerateRecommendationsJobTest {
         assertThat(saved.getValue()).hasSize(1);
         Recommendation recommendation = saved.getValue().getFirst();
         assertThat(recommendation.getExternalRecommendationId()).isNotBlank();
+        assertThat(recommendation.getKeywordId()).isEqualTo("loan app");
         assertThat(recommendation.getActionType()).isEqualTo("raise_bid");
         assertThat(recommendation.getStatus()).isEqualTo("generated");
         assertThat(recommendation.getReasonCodesJson()).contains("trend_rising");
