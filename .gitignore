@@ -18,3 +18,5 @@
 
 # Maven wrapper artifacts if added later
 .mvn/wrapper/maven-wrapper.jar
+
+.worktrees/
