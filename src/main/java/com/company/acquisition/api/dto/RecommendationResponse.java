@@ -15,7 +15,10 @@ public record RecommendationResponse(
             int totalPages,
             String sortBy,
             String sortDirection,
-            String status
+            String status,
+            String channel,
+            String actionType,
+            String keyword
     ) {
     }
 

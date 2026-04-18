@@ -1,8 +1,17 @@
 package com.company.acquisition;
 
 import com.company.acquisition.config.AcquisitionProperties;
+import com.company.acquisition.jobs.BuildAttributionBridgesJob;
+import com.company.acquisition.jobs.BuildSignalsJob;
+import com.company.acquisition.jobs.DetectAnomaliesJob;
 import com.company.acquisition.jobs.GenerateRecommendationsJob;
+import com.company.acquisition.jobs.IngestFunnelEventsJob;
+import com.company.acquisition.repository.AnomalyAlertRepository;
+import com.company.acquisition.repository.AttributionBridgeRepository;
+import com.company.acquisition.repository.FunnelEventRepository;
+import com.company.acquisition.repository.MarketSignalRepository;
 import com.company.acquisition.repository.RecommendationRepository;
+import com.company.acquisition.service.SampleDataSeeder;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -35,10 +44,44 @@ public class AcquisitionDecisionApplication {
 
     @Bean
     public ApplicationRunner recommendationBootstrap(
+            ObjectProvider<SampleDataSeeder> sampleDataSeederProvider,
+            ObjectProvider<IngestFunnelEventsJob> funnelJobProvider,
+            ObjectProvider<BuildAttributionBridgesJob> attributionJobProvider,
+            ObjectProvider<BuildSignalsJob> signalJobProvider,
             ObjectProvider<GenerateRecommendationsJob> jobProvider,
-            ObjectProvider<RecommendationRepository> repositoryProvider
+            ObjectProvider<DetectAnomaliesJob> anomalyJobProvider,
+            ObjectProvider<RecommendationRepository> repositoryProvider,
+            ObjectProvider<FunnelEventRepository> funnelEventRepositoryProvider,
+            ObjectProvider<AttributionBridgeRepository> attributionBridgeRepositoryProvider,
+            ObjectProvider<MarketSignalRepository> marketSignalRepositoryProvider,
+            ObjectProvider<AnomalyAlertRepository> anomalyAlertRepositoryProvider
     ) {
         return args -> {
+            SampleDataSeeder sampleDataSeeder = sampleDataSeederProvider.getIfAvailable();
+            if (sampleDataSeeder != null) {
+                sampleDataSeeder.seedIfEmpty();
+            }
+            IngestFunnelEventsJob ingestFunnelEventsJob = funnelJobProvider.getIfAvailable();
+            FunnelEventRepository funnelEventRepository = funnelEventRepositoryProvider.getIfAvailable();
+            if (ingestFunnelEventsJob != null
+                    && funnelEventRepository != null
+                    && funnelEventRepository.count() == 0) {
+                ingestFunnelEventsJob.ingest();
+            }
+            BuildAttributionBridgesJob buildAttributionBridgesJob = attributionJobProvider.getIfAvailable();
+            AttributionBridgeRepository attributionBridgeRepository = attributionBridgeRepositoryProvider.getIfAvailable();
+            if (buildAttributionBridgesJob != null
+                    && attributionBridgeRepository != null
+                    && attributionBridgeRepository.count() == 0) {
+                buildAttributionBridgesJob.build();
+            }
+            BuildSignalsJob buildSignalsJob = signalJobProvider.getIfAvailable();
+            MarketSignalRepository marketSignalRepository = marketSignalRepositoryProvider.getIfAvailable();
+            if (buildSignalsJob != null
+                    && marketSignalRepository != null
+                    && marketSignalRepository.count() == 0) {
+                buildSignalsJob.buildSignals();
+            }
             GenerateRecommendationsJob generateRecommendationsJob = jobProvider.getIfAvailable();
             RecommendationRepository recommendationRepository = repositoryProvider.getIfAvailable();
             if (generateRecommendationsJob == null) {
@@ -46,6 +89,13 @@ public class AcquisitionDecisionApplication {
             }
             if (recommendationRepository == null || recommendationRepository.count() == 0) {
                 generateRecommendationsJob.generateDaily();
+            }
+            DetectAnomaliesJob detectAnomaliesJob = anomalyJobProvider.getIfAvailable();
+            AnomalyAlertRepository anomalyAlertRepository = anomalyAlertRepositoryProvider.getIfAvailable();
+            if (detectAnomaliesJob != null
+                    && anomalyAlertRepository != null
+                    && anomalyAlertRepository.count() == 0) {
+                detectAnomaliesJob.detectHourly();
             }
         };
     }

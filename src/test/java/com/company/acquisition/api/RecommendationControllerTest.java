@@ -83,6 +83,39 @@ class RecommendationControllerTest {
     }
 
     @Test
+    void listRecommendationsSupportsChannelActionAndKeywordFiltering() throws Exception {
+        when(recommendationRepository.findAll(org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Sort.class)))
+                .thenReturn(List.of(metaRecommendation(), sampleRecommendation()));
+
+        mockMvc.perform(get("/recommendations")
+                        .param("channel", "google")
+                        .param("actionType", "raise_bid")
+                        .param("keyword", "loan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].channel").value("google"))
+                .andExpect(jsonPath("$.meta.channel").value("google"))
+                .andExpect(jsonPath("$.meta.actionType").value("raise_bid"))
+                .andExpect(jsonPath("$.meta.keyword").value("loan"));
+    }
+
+    @Test
+    void listRecommendationsAppliesFilteringBeforePagination() throws Exception {
+        when(recommendationRepository.findAll(org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Sort.class)))
+                .thenReturn(List.of(metaRecommendation(), sampleRecommendation()));
+
+        mockMvc.perform(get("/recommendations")
+                        .param("channel", "google")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].recommendationId").value("rec-123"))
+                .andExpect(jsonPath("$.meta.totalItems").value(1))
+                .andExpect(jsonPath("$.meta.totalPages").value(1));
+    }
+
+    @Test
     void submitFeedbackReturnsConfirmationPayload() throws Exception {
         when(recommendationRepository.findByExternalRecommendationId("rec-123")).thenReturn(java.util.Optional.of(sampleRecommendation()));
 
@@ -140,6 +173,27 @@ class RecommendationControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void listFeedbackReturnsRecordedReviewItems() throws Exception {
+        RecommendationFeedback feedback = new RecommendationFeedback();
+        feedback.setRecommendationId(1L);
+        feedback.setDecision("accepted");
+        feedback.setReviewer("analyst@company.com");
+        feedback.setReviewedAt(java.time.OffsetDateTime.parse("2026-04-18T12:00:00Z"));
+        feedback.setFeedbackJson("{\"note\":\"apply today\"}");
+
+        when(recommendationRepository.findByExternalRecommendationId("rec-123"))
+                .thenReturn(java.util.Optional.of(sampleRecommendation()));
+        when(recommendationFeedbackRepository.findAllByRecommendationIdOrderByReviewedAtDesc(1L))
+                .thenReturn(List.of(feedback));
+
+        mockMvc.perform(get("/recommendations/{recommendationId}/feedback", "rec-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recommendationId").value("rec-123"))
+                .andExpect(jsonPath("$.items[0].decision").value("accepted"))
+                .andExpect(jsonPath("$.items[0].feedback.note").value("apply today"));
+    }
+
     private Recommendation sampleRecommendation() {
         Recommendation recommendation = new Recommendation();
         recommendation.setId(1L);
@@ -152,6 +206,22 @@ class RecommendationControllerTest {
         recommendation.setReasonCodesJson("[\"trend_rising\"]");
         recommendation.setRecommendationPayloadJson("""
                 {"keyword":"loan app","risk_note":"watch_cpa_drift","recommended_range":{"min":1.05,"max":1.15,"unit":"multiplier"},"evidence_snapshot":{"trend_direction":"rising"}}
+                """);
+        return recommendation;
+    }
+
+    private Recommendation metaRecommendation() {
+        Recommendation recommendation = new Recommendation();
+        recommendation.setId(2L);
+        recommendation.setExternalRecommendationId("rec-456");
+        recommendation.setRecommendationDate(LocalDate.of(2026, 4, 18));
+        recommendation.setStatus("generated");
+        recommendation.setConfidenceScore(BigDecimal.valueOf(0.55));
+        recommendation.setChannel("meta");
+        recommendation.setActionType("watch");
+        recommendation.setReasonCodesJson("[\"trend_flat\"]");
+        recommendation.setRecommendationPayloadJson("""
+                {"keyword":"brand term","risk_note":"guardrail_blocked","recommended_range":{"min":1.00,"max":1.00,"unit":"multiplier"},"evidence_snapshot":{"trend_direction":"flat"}}
                 """);
         return recommendation;
     }
