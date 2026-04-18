@@ -38,13 +38,18 @@ class IngestionServiceTest {
         );
 
         OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T09:30:00Z");
-        when(googleAdsClient.fetchRows()).thenReturn(List.of(Map.of(
-                "campaign_id", "campaign-101",
-                "ad_group_id", "adgroup-22",
-                "keyword_id", "keyword-9",
-                "click_identifier", "gclid-abc",
-                "keyword_text", "best puzzle app",
-                "touch_time", touchTime.toString()
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(Map.ofEntries(
+                Map.entry("campaign_id", "campaign-101"),
+                Map.entry("ad_group_id", "adgroup-22"),
+                Map.entry("keyword_id", "keyword-9"),
+                Map.entry("creative_id", "creative-7"),
+                Map.entry("click_identifier", "gclid-abc"),
+                Map.entry("referrer", "https://example.com/landing"),
+                Map.entry("attribution_token", "attr-token-9"),
+                Map.entry("device_platform", "android"),
+                Map.entry("geography", "SG"),
+                Map.entry("keyword_text", "best puzzle app"),
+                Map.entry("touch_time", touchTime.toString())
         )));
         when(touchpointRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -59,7 +64,12 @@ class IngestionServiceTest {
         assertThat(touchpoint.getCampaignId()).isEqualTo("campaign-101");
         assertThat(touchpoint.getAdGroupId()).isEqualTo("adgroup-22");
         assertThat(touchpoint.getKeywordId()).isEqualTo("keyword-9");
+        assertThat(touchpoint.getCreativeId()).isEqualTo("creative-7");
         assertThat(touchpoint.getClickIdentifier()).isEqualTo("gclid-abc");
+        assertThat(touchpoint.getReferrer()).isEqualTo("https://example.com/landing");
+        assertThat(touchpoint.getAttributionToken()).isEqualTo("attr-token-9");
+        assertThat(touchpoint.getDevicePlatform()).isEqualTo("android");
+        assertThat(touchpoint.getGeography()).isEqualTo("SG");
         assertThat(touchpoint.getKeywordTextSnapshot()).isEqualTo("best puzzle app");
         assertThat(touchpoint.getTouchTime()).isEqualTo(touchTime);
         assertThat(touchpoint.getRawPayloadJson()).isNotBlank().contains("campaign_id");
@@ -101,13 +111,18 @@ class IngestionServiceTest {
     }
 
     private static Map<String, String> row(String campaignId, OffsetDateTime touchTime) {
-        return Map.of(
-                "campaign_id", campaignId,
-                "ad_group_id", campaignId + "-group",
-                "keyword_id", campaignId + "-keyword",
-                "click_identifier", campaignId + "-click",
-                "keyword_text", campaignId + "-text",
-                "touch_time", touchTime.toString()
+        return Map.ofEntries(
+                Map.entry("campaign_id", campaignId),
+                Map.entry("ad_group_id", campaignId + "-group"),
+                Map.entry("keyword_id", campaignId + "-keyword"),
+                Map.entry("creative_id", campaignId + "-creative"),
+                Map.entry("click_identifier", campaignId + "-click"),
+                Map.entry("referrer", "https://example.com/" + campaignId),
+                Map.entry("attribution_token", campaignId + "-token"),
+                Map.entry("device_platform", "ios"),
+                Map.entry("geography", "US"),
+                Map.entry("keyword_text", campaignId + "-text"),
+                Map.entry("touch_time", touchTime.toString())
         );
     }
 }

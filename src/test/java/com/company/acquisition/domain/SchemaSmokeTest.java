@@ -95,6 +95,24 @@ class SchemaSmokeTest {
     }
 
     @Test
+    void touchpointExpansionMigrationAddsDecisionInputColumns() throws IOException, Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V5__expand_touchpoint_context.sql"));
+
+        assertThat(sql).contains("ALTER TABLE acquisition_touchpoints");
+        assertThat(sql).contains("creative_id");
+        assertThat(sql).contains("device_platform");
+        assertThat(sql).contains("geography");
+        assertThat(sql).contains("referrer");
+        assertThat(sql).contains("attribution_token");
+
+        assertColumnName(AcquisitionTouchpoint.class, "creativeId", "creative_id");
+        assertColumnName(AcquisitionTouchpoint.class, "devicePlatform", "device_platform");
+        assertColumnName(AcquisitionTouchpoint.class, "geography", "geography");
+        assertColumnName(AcquisitionTouchpoint.class, "referrer", "referrer");
+        assertColumnName(AcquisitionTouchpoint.class, "attributionToken", "attribution_token");
+    }
+
+    @Test
     void anomalySchemaMigrationAddsAlertTable() throws IOException {
         String sql = Files.readString(Path.of("src/main/resources/db/migration/V3__add_anomaly_alerts.sql"));
 
@@ -217,5 +235,12 @@ class SchemaSmokeTest {
         assertThat(column).isNotNull();
         assertThat(column.nullable()).isEqualTo(nullable);
         assertThat(column.length()).isEqualTo(length);
+    }
+
+    private static void assertColumnName(Class<?> entityClass, String fieldName, String expectedName) throws Exception {
+        Field field = entityClass.getDeclaredField(fieldName);
+        Column column = field.getAnnotation(Column.class);
+        assertThat(column).isNotNull();
+        assertThat(column.name()).isEqualTo(expectedName);
     }
 }

@@ -77,7 +77,12 @@ public class IngestionService {
         touchpoint.setCampaignId(row.get("campaign_id"));
         touchpoint.setAdGroupId(row.get("ad_group_id"));
         touchpoint.setKeywordId(row.get("keyword_id"));
+        touchpoint.setCreativeId(row.get("creative_id"));
         touchpoint.setClickIdentifier(row.get("click_identifier"));
+        touchpoint.setReferrer(row.get("referrer"));
+        touchpoint.setAttributionToken(row.get("attribution_token"));
+        touchpoint.setDevicePlatform(row.get("device_platform"));
+        touchpoint.setGeography(row.get("geography"));
         touchpoint.setKeywordTextSnapshot(row.get("keyword_text"));
         touchpoint.setTouchTime(OffsetDateTime.parse(row.get("touch_time")));
         touchpoint.setRawPayloadJson(toJson(row));

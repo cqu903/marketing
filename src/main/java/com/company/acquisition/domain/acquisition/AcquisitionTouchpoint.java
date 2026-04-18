@@ -28,11 +28,26 @@ public class AcquisitionTouchpoint {
     @Column(name = "keyword_id")
     private String keywordId;
 
+    @Column(name = "creative_id")
+    private String creativeId;
+
     @Column(name = "keyword_text_snapshot", length = 512)
     private String keywordTextSnapshot;
 
     @Column(name = "click_identifier", length = 512)
     private String clickIdentifier;
+
+    @Column(name = "referrer", length = 1024)
+    private String referrer;
+
+    @Column(name = "attribution_token", length = 512)
+    private String attributionToken;
+
+    @Column(name = "device_platform", length = 128)
+    private String devicePlatform;
+
+    @Column(name = "geography", length = 128)
+    private String geography;
 
     @Column(name = "user_id")
     private String userId;
@@ -86,6 +101,14 @@ public class AcquisitionTouchpoint {
         this.keywordId = keywordId;
     }
 
+    public String getCreativeId() {
+        return creativeId;
+    }
+
+    public void setCreativeId(String creativeId) {
+        this.creativeId = creativeId;
+    }
+
     public String getKeywordTextSnapshot() {
         return keywordTextSnapshot;
     }
@@ -100,6 +123,38 @@ public class AcquisitionTouchpoint {
 
     public void setClickIdentifier(String clickIdentifier) {
         this.clickIdentifier = clickIdentifier;
+    }
+
+    public String getReferrer() {
+        return referrer;
+    }
+
+    public void setReferrer(String referrer) {
+        this.referrer = referrer;
+    }
+
+    public String getAttributionToken() {
+        return attributionToken;
+    }
+
+    public void setAttributionToken(String attributionToken) {
+        this.attributionToken = attributionToken;
+    }
+
+    public String getDevicePlatform() {
+        return devicePlatform;
+    }
+
+    public void setDevicePlatform(String devicePlatform) {
+        this.devicePlatform = devicePlatform;
+    }
+
+    public String getGeography() {
+        return geography;
+    }
+
+    public void setGeography(String geography) {
+        this.geography = geography;
     }
 
     public String getUserId() {
