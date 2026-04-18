@@ -125,6 +125,7 @@ class PipelineFlowIntegrationTest {
         AnomalyDetectionService anomalyDetectionService = new AnomalyDetectionService(
                 marketSignalRepository,
                 anomalyAlertRepository,
+                keywordMasterRepository,
                 new ObjectMapper(),
                 0.5,
                 1

@@ -200,6 +200,58 @@ class RecommendationServiceTest {
     }
 
     @Test
+    void generateDailyRecommendationsBlocksNegativeCandidateKeywordsUsingKeywordMasterStatus() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                risingMarketSignal("google", "customer service loan", 2)
+        ));
+        when(keywordMasterRepository.findByKeywordId("customer service loan"))
+                .thenReturn(java.util.Optional.of(keywordMaster("customer service loan", "negative", "negative_candidate")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().actionType()).isEqualTo("watch");
+        assertThat(results.getFirst().riskNote()).isEqualTo("negative_keyword_candidate");
+        assertThat(results.getFirst().evidenceSnapshot())
+                .containsEntry("keyword_status", "negative_candidate")
+                .containsEntry("keyword_class", "negative");
+    }
+
+    @Test
+    void generateDailyRecommendationsUsesKeywordMasterClassForCompetitorConstraints() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                risingMarketSignal("google", "moneylion alternative", 2)
+        ));
+        when(keywordMasterRepository.findByKeywordId("moneylion alternative"))
+                .thenReturn(java.util.Optional.of(keywordMaster("moneylion alternative", "competitor", "watchlist")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().actionType()).isEqualTo("watch");
+        assertThat(results.getFirst().riskNote()).isEqualTo("guardrail_blocked");
+        assertThat(results.getFirst().evidenceSnapshot())
+                .containsEntry("keyword_status", "watchlist")
+                .containsEntry("keyword_class", "competitor");
+    }
+
+    @Test
     void generateDailyRecommendationsIgnoresHistoricalSignalsFromPriorDates() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
@@ -320,11 +372,16 @@ class RecommendationServiceTest {
     }
 
     private static KeywordMaster keywordMaster(String keywordId, String intentCategory) {
+        return keywordMaster(keywordId, intentCategory, "priority");
+    }
+
+    private static KeywordMaster keywordMaster(String keywordId, String intentCategory, String status) {
         KeywordMaster keywordMaster = new KeywordMaster();
         keywordMaster.setKeywordId(keywordId);
         keywordMaster.setKeywordText(keywordId);
         keywordMaster.setChannel("google");
         keywordMaster.setIntentCategory(intentCategory);
+        keywordMaster.setStatus(status);
         keywordMaster.setActive(true);
         return keywordMaster;
     }

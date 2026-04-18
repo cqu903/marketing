@@ -64,7 +64,7 @@
 - [x] 建立关键词标准化、去重、归组、意图分类流程，而不是当前只在 `SignalService.normalizeKeyword()` 里做字符串 lower-case。
 - [x] 建立品牌词、防御词、竞品词、通用高意图词、探索长尾词等关键词分类规则。
 - [x] 建立 watchlist / priority / experimental / negative candidate 状态管理。
-- [ ] 让推荐、约束、异常检测都直接消费 keyword master 的分类与状态，而不是临时拼装 keyword class。
+- [x] 让推荐、约束、异常检测都直接消费 keyword master 的分类与状态，而不是临时拼装 keyword class。
 
 当前实现说明：
 - `src/main/java/com/company/acquisition/domain/signals/KeywordMaster.java` 目前只有 `keywordId`、`keywordText`、`channel`、`intentCategory` 等极简字段。

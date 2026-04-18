@@ -1,8 +1,10 @@
 package com.company.acquisition.service;
 
 import com.company.acquisition.domain.alerts.AnomalyAlert;
+import com.company.acquisition.domain.signals.KeywordMaster;
 import com.company.acquisition.domain.signals.MarketSignal;
 import com.company.acquisition.repository.AnomalyAlertRepository;
+import com.company.acquisition.repository.KeywordMasterRepository;
 import com.company.acquisition.repository.MarketSignalRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -20,6 +22,7 @@ public class AnomalyDetectionService {
 
     private final MarketSignalRepository marketSignalRepository;
     private final AnomalyAlertRepository anomalyAlertRepository;
+    private final KeywordMasterRepository keywordMasterRepository;
     private final ObjectMapper objectMapper;
     private final double cpaThreshold;
     private final long conversionDropClicksThreshold;
@@ -27,12 +30,14 @@ public class AnomalyDetectionService {
     public AnomalyDetectionService(
             MarketSignalRepository marketSignalRepository,
             AnomalyAlertRepository anomalyAlertRepository,
+            KeywordMasterRepository keywordMasterRepository,
             ObjectMapper objectMapper,
             @Value("${acquisition.alerts.cpa-threshold:4000}") double cpaThreshold,
             @Value("${acquisition.alerts.conversion-drop-clicks-threshold:50}") long conversionDropClicksThreshold
     ) {
         this.marketSignalRepository = marketSignalRepository;
         this.anomalyAlertRepository = anomalyAlertRepository;
+        this.keywordMasterRepository = keywordMasterRepository;
         this.objectMapper = objectMapper;
         this.cpaThreshold = cpaThreshold;
         this.conversionDropClicksThreshold = conversionDropClicksThreshold;
@@ -63,6 +68,10 @@ public class AnomalyDetectionService {
         }
 
         for (MarketSignal signal : signals) {
+            KeywordMaster keywordMaster = keywordMasterRepository.findByKeywordId(signal.getKeywordId()).orElse(null);
+            if (shouldSuppressAlert(keywordMaster)) {
+                continue;
+            }
             Map<String, Object> payload = readJsonMap(signal.getMetricsJson());
             int fundingCount = (int) Math.round(toDouble(payload.get("attributed_funding_count")));
             double effectiveCpa = fundingCount > 0 ? signal.getSpend().doubleValue() / fundingCount : signal.getSpend().doubleValue();
@@ -109,6 +118,16 @@ public class AnomalyDetectionService {
                 .values()
                 .stream()
                 .toList();
+    }
+
+    private boolean shouldSuppressAlert(KeywordMaster keywordMaster) {
+        if (keywordMaster == null) {
+            return false;
+        }
+        if (!keywordMaster.isActive()) {
+            return true;
+        }
+        return "negative_candidate".equalsIgnoreCase(String.valueOf(keywordMaster.getStatus()));
     }
 
     private AnomalyAlert buildAlert(

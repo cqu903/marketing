@@ -77,6 +77,7 @@ public class RecommendationService {
         List<String> reasonCodes = "rising".equals(signals.get("trend_direction"))
                 ? List.of("trend_rising")
                 : List.of("trend_flat");
+        String riskNote = resolveRiskNote(score, signals);
 
         return new RecommendationResult(
                 UUID.randomUUID().toString(),
@@ -89,7 +90,7 @@ public class RecommendationService {
                 recommendedRange,
                 reasonCodes,
                 signals,
-                score.eligible() ? "watch_cpa_drift" : "guardrail_blocked"
+                riskNote
         );
     }
 
@@ -99,6 +100,10 @@ public class RecommendationService {
         String keywordClass = keywordMaster == null || keywordMaster.getIntentCategory() == null
                 ? "generic"
                 : keywordMaster.getIntentCategory();
+        String keywordStatus = keywordMaster == null || keywordMaster.getStatus() == null || keywordMaster.getStatus().isBlank()
+                ? defaultStatusForClass(keywordClass)
+                : keywordMaster.getStatus();
+        boolean keywordActive = keywordMaster == null || keywordMaster.isActive();
 
         double fundingCount = toDouble(payload.get("attributed_funding_count"));
         double trendScore = "rising".equals(payload.get("trend_direction")) ? 0.9 : 0.4;
@@ -116,21 +121,25 @@ public class RecommendationService {
                         "trend", trendScore,
                         "competition", competitionScore
                 ),
-                Map.of(
-                        "predicted_cpa", fundingCount > 0 ? 3200.0 : 5200.0,
-                        "cpa_ceiling", 4000.0,
-                        "daily_budget_spent", signal.getSpend().doubleValue(),
-                        "daily_budget_cap", 10000.0,
-                        "monthly_budget_spent", signal.getSpend().doubleValue() * 3,
-                        "monthly_budget_cap", 50000.0,
-                        "keyword_class_competitor", "competitor".equals(keywordClass) ? 1.0 : 0.0,
-                        "competitor_enabled", 0.0,
-                        "keyword_class_brand", "brand".equals(keywordClass) ? 1.0 : 0.0
+                Map.ofEntries(
+                        Map.entry("predicted_cpa", fundingCount > 0 ? 3200.0 : 5200.0),
+                        Map.entry("cpa_ceiling", 4000.0),
+                        Map.entry("daily_budget_spent", signal.getSpend().doubleValue()),
+                        Map.entry("daily_budget_cap", 10000.0),
+                        Map.entry("monthly_budget_spent", signal.getSpend().doubleValue() * 3),
+                        Map.entry("monthly_budget_cap", 50000.0),
+                        Map.entry("keyword_class_competitor", "competitor".equals(keywordClass) ? 1.0 : 0.0),
+                        Map.entry("competitor_enabled", 0.0),
+                        Map.entry("keyword_class_brand", "brand".equals(keywordClass) ? 1.0 : 0.0),
+                        Map.entry("keyword_status_negative_candidate", "negative_candidate".equals(keywordStatus) ? 1.0 : 0.0),
+                        Map.entry("keyword_active", keywordActive ? 1.0 : 0.0)
                 )
         );
 
         Map<String, Object> enrichedPayload = new java.util.LinkedHashMap<>(payload);
         enrichedPayload.put("keyword_class", keywordClass);
+        enrichedPayload.put("keyword_status", keywordStatus);
+        enrichedPayload.put("keyword_active", keywordActive);
         enrichedPayload.put("signal_date", signal.getSignalDate().toString());
         enrichedPayload.put("spend", signal.getSpend());
 
@@ -143,6 +152,13 @@ public class RecommendationService {
             Map<String, Object> signals
     ) {
         if (!score.eligible()) {
+            return "watch";
+        }
+        if ("negative_candidate".equals(String.valueOf(signals.get("keyword_status")))) {
+            return "watch";
+        }
+        if ("false".equals(String.valueOf(signals.get("keyword_active")))
+                || Boolean.FALSE.equals(signals.get("keyword_active"))) {
             return "watch";
         }
         if ("brand".equals(String.valueOf(signals.get("keyword_class")))) {
@@ -162,6 +178,25 @@ public class RecommendationService {
             return Map.of("min", 1.03, "max", 1.10, "unit", "multiplier");
         }
         return Map.of("min", 1.05, "max", 1.15, "unit", "multiplier");
+    }
+
+    private static String resolveRiskNote(ScoringService.ScoreResult score, Map<String, Object> signals) {
+        if ("negative_candidate".equals(String.valueOf(signals.get("keyword_status")))) {
+            return "negative_keyword_candidate";
+        }
+        if ("false".equals(String.valueOf(signals.get("keyword_active")))
+                || Boolean.FALSE.equals(signals.get("keyword_active"))) {
+            return "inactive_keyword_master";
+        }
+        return score.eligible() ? "watch_cpa_drift" : "guardrail_blocked";
+    }
+
+    private static String defaultStatusForClass(String keywordClass) {
+        return switch (keywordClass) {
+            case "brand", "defense", "competitor" -> "watchlist";
+            case "negative" -> "negative_candidate";
+            default -> "priority";
+        };
     }
 
     private Map<String, Object> readJsonMap(String value) {

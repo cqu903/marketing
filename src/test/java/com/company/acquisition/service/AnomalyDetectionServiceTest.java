@@ -6,8 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.acquisition.domain.alerts.AnomalyAlert;
+import com.company.acquisition.domain.signals.KeywordMaster;
 import com.company.acquisition.domain.signals.MarketSignal;
 import com.company.acquisition.repository.AnomalyAlertRepository;
+import com.company.acquisition.repository.KeywordMasterRepository;
 import com.company.acquisition.repository.MarketSignalRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -23,11 +25,13 @@ class AnomalyDetectionServiceTest {
     void detectAndPersistAlertsFlagsCpaSpikeAndConversionDrop() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         when(anomalyAlertRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
         when(marketSignalRepository.findAll()).thenReturn(List.of(signal("google", "loan app", 9000, 80, 1)));
         AnomalyDetectionService service = new AnomalyDetectionService(
                 marketSignalRepository,
                 anomalyAlertRepository,
+                keywordMasterRepository,
                 new ObjectMapper(),
                 4000,
                 50
@@ -48,9 +52,11 @@ class AnomalyDetectionServiceTest {
     void detectAlertsFlagsConversionDropWhenClicksStayHighAndFundingIsZero() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         AnomalyDetectionService service = new AnomalyDetectionService(
                 marketSignalRepository,
                 anomalyAlertRepository,
+                keywordMasterRepository,
                 new ObjectMapper(),
                 4000,
                 50
@@ -66,9 +72,11 @@ class AnomalyDetectionServiceTest {
     void detectAlertsFlagsMissingSignalsWhenNoMarketDataExists() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         AnomalyDetectionService service = new AnomalyDetectionService(
                 marketSignalRepository,
                 anomalyAlertRepository,
+                keywordMasterRepository,
                 new ObjectMapper(),
                 4000,
                 50
@@ -84,9 +92,11 @@ class AnomalyDetectionServiceTest {
     void detectAlertsDeduplicatesSameDayKeywordAlerts() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
         AnomalyDetectionService service = new AnomalyDetectionService(
                 marketSignalRepository,
                 anomalyAlertRepository,
+                keywordMasterRepository,
                 new ObjectMapper(),
                 4000,
                 50
@@ -101,6 +111,27 @@ class AnomalyDetectionServiceTest {
         assertThat(alerts.getFirst().getAlertType()).isEqualTo("cpa_spike");
     }
 
+    @Test
+    void detectAlertsSkipsNegativeCandidateKeywordsUsingKeywordMasterStatus() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        when(keywordMasterRepository.findByKeywordId("customer support loan"))
+                .thenReturn(java.util.Optional.of(keywordMaster("customer support loan", "negative", "negative_candidate")));
+        AnomalyDetectionService service = new AnomalyDetectionService(
+                marketSignalRepository,
+                anomalyAlertRepository,
+                keywordMasterRepository,
+                new ObjectMapper(),
+                4000,
+                50
+        );
+
+        List<AnomalyAlert> alerts = service.detectAlerts(List.of(signal("google", "customer support loan", 9000, 75, 0)));
+
+        assertThat(alerts).isEmpty();
+    }
+
     private static MarketSignal signal(String channel, String keywordId, int spend, long clicks, int fundingCount) {
         MarketSignal signal = new MarketSignal();
         signal.setSignalDate(LocalDate.of(2026, 4, 18));
@@ -113,5 +144,15 @@ class AnomalyDetectionServiceTest {
                 {"trend_direction":"rising","attributed_funding_count":%d}
                 """.formatted(fundingCount));
         return signal;
+    }
+
+    private static KeywordMaster keywordMaster(String keywordId, String intentCategory, String status) {
+        KeywordMaster keywordMaster = new KeywordMaster();
+        keywordMaster.setKeywordId(keywordId);
+        keywordMaster.setKeywordText(keywordId);
+        keywordMaster.setIntentCategory(intentCategory);
+        keywordMaster.setStatus(status);
+        keywordMaster.setActive(true);
+        return keywordMaster;
     }
 }
