@@ -60,6 +60,7 @@ public class BuildSignalsJob {
         }
         List<SignalService.KeywordSignalResult> signals = signalService.buildKeywordSignals();
         latestSignalSnapshot = signals.stream()
+                .filter(signal -> "keyword_trend_signal".equals(signal.signalType()))
                 .collect(Collectors.toMap(
                         SignalService.KeywordSignalResult::keywordKey,
                         SignalService.KeywordSignalResult::payload,
@@ -85,12 +86,45 @@ public class BuildSignalsJob {
         MarketSignal marketSignal = new MarketSignal();
         marketSignal.setSignalDate(LocalDate.now());
         marketSignal.setChannel(signal.channel());
+        marketSignal.setSignalType(signal.signalType());
+        marketSignal.setSignalScope("keyword");
         marketSignal.setKeywordId(signal.keywordKey());
         marketSignal.setSpend(signal.spend());
         marketSignal.setImpressions(signal.impressions());
         marketSignal.setClicks(signal.clicks());
+        marketSignal.setClickThroughRate(resolveClickThroughRate(signal));
+        marketSignal.setAverageCpc(resolveAverageCpc(signal));
         marketSignal.setMetricsJson(writeJson(signal.payload()));
         return marketSignal;
+    }
+
+    private java.math.BigDecimal resolveClickThroughRate(SignalService.KeywordSignalResult signal) {
+        Object value = signal.payload().get("click_through_rate");
+        if (value instanceof java.math.BigDecimal decimalValue) {
+            return decimalValue;
+        }
+        if (value instanceof Number numberValue) {
+            return java.math.BigDecimal.valueOf(numberValue.doubleValue());
+        }
+        if (signal.impressions() <= 0) {
+            return null;
+        }
+        return java.math.BigDecimal.valueOf(signal.clicks())
+                .divide(java.math.BigDecimal.valueOf(signal.impressions()), 6, java.math.RoundingMode.HALF_UP);
+    }
+
+    private java.math.BigDecimal resolveAverageCpc(SignalService.KeywordSignalResult signal) {
+        Object value = signal.payload().get("average_cpc");
+        if (value instanceof java.math.BigDecimal decimalValue) {
+            return decimalValue;
+        }
+        if (value instanceof Number numberValue) {
+            return java.math.BigDecimal.valueOf(numberValue.doubleValue());
+        }
+        if (signal.clicks() <= 0) {
+            return null;
+        }
+        return signal.spend().divide(java.math.BigDecimal.valueOf(signal.clicks()), 6, java.math.RoundingMode.HALF_UP);
     }
 
     private String writeJson(Object value) {

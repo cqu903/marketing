@@ -48,6 +48,7 @@ public class RecommendationService {
     public List<RecommendationResult> generateDailyRecommendations() {
         return marketSignalRepository.findAll().stream()
                 .filter(signal -> LocalDate.now().equals(signal.getSignalDate()))
+                .filter(this::isKeywordTrendSignal)
                 .collect(java.util.stream.Collectors.toMap(
                         signal -> signal.getChannel() + "::" + signal.getKeywordId(),
                         signal -> signal,
@@ -221,5 +222,16 @@ public class RecommendationService {
         double leftFunding = toDouble(readJsonMap(left.getMetricsJson()).get("attributed_funding_count"));
         double rightFunding = toDouble(readJsonMap(right.getMetricsJson()).get("attributed_funding_count"));
         return rightFunding >= leftFunding ? right : left;
+    }
+
+    private boolean isKeywordTrendSignal(MarketSignal signal) {
+        if (signal.getSignalType() != null && !signal.getSignalType().isBlank()) {
+            return "keyword_trend_signal".equals(signal.getSignalType());
+        }
+        Object payloadSignalType = readJsonMap(signal.getMetricsJson()).get("signal_type");
+        if (payloadSignalType == null) {
+            return true;
+        }
+        return "keyword_trend_signal".equals(String.valueOf(payloadSignalType));
     }
 }

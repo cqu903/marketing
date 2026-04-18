@@ -4,20 +4,32 @@ import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
 public class SignalService {
 
+    private static final Set<String> COMPETITOR_TOKENS = Set.of("moneylion", "sofi", "creditninja", "upstart", "lendingclub");
+    private static final List<String> SUPPORTED_SIGNAL_TYPES = List.of(
+            "keyword_trend_signal",
+            "auction_signal",
+            "competitor_signal",
+            "aggregator_signal"
+    );
+
     public record KeywordSignalResult(
             String channel,
             String keywordKey,
+            String signalType,
             Map<String, Object> payload,
             BigDecimal spend,
             long impressions,
@@ -54,7 +66,7 @@ public class SignalService {
                 .entrySet()
                 .stream()
                 .filter(entry -> !entry.getKey().isBlank())
-                .map(entry -> toKeywordSignal(entry.getKey(), entry.getValue(), fundingByApplicationId))
+                .flatMap(entry -> toKeywordSignals(entry.getKey(), entry.getValue(), fundingByApplicationId).stream())
                 .toList();
     }
 
@@ -99,7 +111,54 @@ public class SignalService {
         return signal;
     }
 
-    private KeywordSignalResult toKeywordSignal(
+    public static Map<String, Object> computeAuctionSignal(
+            String keyword,
+            BigDecimal spend,
+            long impressions,
+            long clicks
+    ) {
+        BigDecimal safeSpend = spend == null ? BigDecimal.ZERO : spend;
+        BigDecimal averageCpc = clicks > 0
+                ? safeSpend.divide(BigDecimal.valueOf(clicks), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal clickThroughRate = impressions > 0
+                ? BigDecimal.valueOf(clicks)
+                .divide(BigDecimal.valueOf(impressions), 4, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+        String auctionPressure = averageCpc.compareTo(new BigDecimal("2.00")) >= 0
+                ? "high"
+                : averageCpc.compareTo(BigDecimal.ONE) >= 0 ? "medium" : "low";
+
+        Map<String, Object> signal = new HashMap<>();
+        signal.put("signal_type", "auction_signal");
+        signal.put("signal_key", normalizeKeyword(keyword));
+        signal.put("platform_spend", safeSpend);
+        signal.put("platform_impressions", impressions);
+        signal.put("platform_clicks", clicks);
+        signal.put("average_cpc", averageCpc);
+        signal.put("click_through_rate", clickThroughRate);
+        signal.put("auction_pressure", auctionPressure);
+        signal.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
+        return signal;
+    }
+
+    public static Map<String, Object> computeCompetitorKeywordSignal(String keyword) {
+        String normalized = normalizeKeyword(keyword);
+        List<String> detectedTerms = COMPETITOR_TOKENS.stream()
+                .filter(normalized::contains)
+                .sorted()
+                .toList();
+
+        Map<String, Object> signal = new HashMap<>();
+        signal.put("signal_type", "competitor_signal");
+        signal.put("signal_key", normalized);
+        signal.put("competitor_keyword", !detectedTerms.isEmpty());
+        signal.put("competitor_terms_detected", detectedTerms);
+        signal.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
+        return signal;
+    }
+
+    private List<KeywordSignalResult> toKeywordSignals(
             String keywordKey,
             List<AcquisitionTouchpoint> touchpoints,
             Map<String, Long> fundingByApplicationId
@@ -139,16 +198,42 @@ public class SignalService {
         payload.put("platform_spend", spend);
         payload.put("platform_impressions", impressions);
         payload.put("platform_clicks", clicks);
+        payload.put("supported_signal_types", SUPPORTED_SIGNAL_TYPES);
 
-        return new KeywordSignalResult(
+        List<KeywordSignalResult> results = new ArrayList<>();
+        results.add(new KeywordSignalResult(
                 touchpoints.getFirst().getChannel(),
                 keywordKey,
+                "keyword_trend_signal",
                 Map.copyOf(payload),
                 spend,
                 impressions,
                 clicks,
                 touchpoints.size(),
                 attributedFundingCount
-        );
+        ));
+        results.add(new KeywordSignalResult(
+                touchpoints.getFirst().getChannel(),
+                keywordKey,
+                "auction_signal",
+                Map.copyOf(computeAuctionSignal(keywordKey, spend, impressions, clicks)),
+                spend,
+                impressions,
+                clicks,
+                touchpoints.size(),
+                attributedFundingCount
+        ));
+        results.add(new KeywordSignalResult(
+                touchpoints.getFirst().getChannel(),
+                keywordKey,
+                "competitor_signal",
+                Map.copyOf(computeCompetitorKeywordSignal(keywordKey)),
+                spend,
+                impressions,
+                clicks,
+                touchpoints.size(),
+                attributedFundingCount
+        ));
+        return results;
     }
 }

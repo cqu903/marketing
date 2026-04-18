@@ -277,6 +277,30 @@ class RecommendationServiceTest {
     }
 
     @Test
+    void generateDailyRecommendationsOnlyConsumesKeywordTrendSignals() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        RecommendationService recommendationService = new RecommendationService(
+                marketSignalRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        when(marketSignalRepository.findAll()).thenReturn(List.of(
+                marketSignal(LocalDate.now(), "google", "loan app", "keyword_trend_signal", 2),
+                marketSignal(LocalDate.now(), "google", "loan app", "auction_signal", 2),
+                marketSignal(LocalDate.now(), "google", "loan app", "competitor_signal", 2)
+        ));
+        when(keywordMasterRepository.findByKeywordId("loan app"))
+                .thenReturn(java.util.Optional.of(keywordMaster("loan app", "generic")));
+
+        List<RecommendationService.RecommendationResult> results = recommendationService.generateDailyRecommendations();
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().evidenceSnapshot()).containsEntry("signal_type", "keyword_trend_signal");
+    }
+
+    @Test
     void generateDailyRecommendationsDeduplicatesSameDaySignalsByChannelAndKeyword() {
         MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
         KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
@@ -327,9 +351,11 @@ class RecommendationServiceTest {
         org.mockito.Mockito.verify(marketSignalRepository).saveAll(captor.capture());
 
         List<MarketSignal> saved = captor.getValue();
-        assertThat(saved).hasSize(1);
+        assertThat(saved).hasSize(3);
+        assertThat(saved).extracting(MarketSignal::getSignalType)
+                .containsExactlyInAnyOrder("keyword_trend_signal", "auction_signal", "competitor_signal");
         assertThat(saved).extracting(MarketSignal::getChannel)
-                .containsExactly("google");
+                .containsOnly("google");
         assertThat(saved).allSatisfy(signal -> {
             assertThat(signal.getMetricsJson()).isNotBlank();
             assertThat(signal.getSignalDate()).isEqualTo(LocalDate.now());
@@ -358,16 +384,27 @@ class RecommendationServiceTest {
     }
 
     private static MarketSignal risingMarketSignalForDate(LocalDate signalDate, String channel, String keywordId, int fundingCount) {
+        return marketSignal(signalDate, channel, keywordId, "keyword_trend_signal", fundingCount);
+    }
+
+    private static MarketSignal marketSignal(
+            LocalDate signalDate,
+            String channel,
+            String keywordId,
+            String signalType,
+            int fundingCount
+    ) {
         MarketSignal signal = new MarketSignal();
         signal.setSignalDate(signalDate);
         signal.setChannel(channel);
         signal.setKeywordId(keywordId);
+        signal.setSignalType(signalType);
         signal.setSpend(BigDecimal.valueOf(2500));
         signal.setImpressions(120);
         signal.setClicks(60);
         signal.setMetricsJson("""
-                {"trend_direction":"rising","attributed_funding_count":%d}
-                """.formatted(fundingCount));
+                {"signal_type":"%s","trend_direction":"rising","attributed_funding_count":%d}
+                """.formatted(signalType, fundingCount));
         return signal;
     }
 

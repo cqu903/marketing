@@ -68,6 +68,9 @@ public class AnomalyDetectionService {
         }
 
         for (MarketSignal signal : signals) {
+            if (!isKeywordTrendSignal(signal)) {
+                continue;
+            }
             KeywordMaster keywordMaster = keywordMasterRepository.findByKeywordId(signal.getKeywordId()).orElse(null);
             if (shouldSuppressAlert(keywordMaster)) {
                 continue;
@@ -178,5 +181,16 @@ public class AnomalyDetectionService {
             return Double.parseDouble(stringValue);
         }
         return 0.0;
+    }
+
+    private boolean isKeywordTrendSignal(MarketSignal signal) {
+        if (signal.getSignalType() != null && !signal.getSignalType().isBlank()) {
+            return "keyword_trend_signal".equals(signal.getSignalType());
+        }
+        Object payloadSignalType = readJsonMap(signal.getMetricsJson()).get("signal_type");
+        if (payloadSignalType == null) {
+            return true;
+        }
+        return "keyword_trend_signal".equals(String.valueOf(payloadSignalType));
     }
 }

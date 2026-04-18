@@ -31,8 +31,11 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(1);
-        SignalService.KeywordSignalResult result = results.getFirst();
+        assertThat(results).hasSize(3);
+        SignalService.KeywordSignalResult result = results.stream()
+                .filter(item -> "keyword_trend_signal".equals(item.signalType()))
+                .findFirst()
+                .orElseThrow();
         assertThat(result.channel()).isEqualTo("google");
         assertThat(result.keywordKey()).isEqualTo("loan app");
         assertThat(result.touchpoints()).isEqualTo(2);
@@ -64,9 +67,50 @@ class PersistedSignalServiceTest {
 
         List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
 
-        assertThat(results).hasSize(1);
-        assertThat(results.getFirst().payload()).containsEntry("history", List.of(1, 3));
-        assertThat(results.getFirst().payload()).containsEntry("trend_direction", "rising");
+        assertThat(results).hasSize(3);
+        SignalService.KeywordSignalResult trendSignal = results.stream()
+                .filter(item -> "keyword_trend_signal".equals(item.signalType()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(trendSignal.payload()).containsEntry("history", List.of(1, 3));
+        assertThat(trendSignal.payload()).containsEntry("trend_direction", "rising");
+    }
+
+    @Test
+    void buildKeywordSignalsPersistsTrendAuctionAndCompetitorFamiliesForEachKeyword() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        AttributionBridgeRepository attributionBridgeRepository = Mockito.mock(AttributionBridgeRepository.class);
+        SignalService signalService = new SignalService(touchpointRepository, attributionBridgeRepository);
+
+        Mockito.when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", "MoneyLion alternative", "app-1", "2026-04-16T08:00:00Z"),
+                touchpoint("google", "moneylion alternative", "app-2", "2026-04-18T08:00:00Z"),
+                touchpoint("google", "moneylion alternative", "app-3", "2026-04-18T09:00:00Z")
+        ));
+        Mockito.when(attributionBridgeRepository.findAll()).thenReturn(List.of(
+                bridge("app-1", "loan-1"),
+                bridge("app-2", "loan-2")
+        ));
+
+        List<SignalService.KeywordSignalResult> results = signalService.buildKeywordSignals();
+
+        assertThat(results).hasSize(3);
+        assertThat(results).extracting(SignalService.KeywordSignalResult::signalType)
+                .containsExactlyInAnyOrder("keyword_trend_signal", "auction_signal", "competitor_signal");
+        assertThat(results).filteredOn(result -> "auction_signal".equals(result.signalType()))
+                .singleElement()
+                .satisfies(result -> assertThat(result.payload())
+                        .containsEntry("signal_type", "auction_signal")
+                        .containsEntry("signal_key", "moneylion alternative")
+                        .containsEntry("auction_pressure", "medium")
+                        .containsEntry("average_cpc", new BigDecimal("1.29")));
+        assertThat(results).filteredOn(result -> "competitor_signal".equals(result.signalType()))
+                .singleElement()
+                .satisfies(result -> assertThat(result.payload())
+                        .containsEntry("signal_type", "competitor_signal")
+                        .containsEntry("signal_key", "moneylion alternative")
+                        .containsEntry("competitor_terms_detected", List.of("moneylion"))
+                        .containsEntry("competitor_keyword", true));
     }
 
     private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String applicationId) {

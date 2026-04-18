@@ -23,6 +23,12 @@ public class MarketSignal {
     @Column(nullable = false, length = 50)
     private String channel;
 
+    @Column(name = "signal_type", nullable = false, length = 64)
+    private String signalType;
+
+    @Column(name = "signal_scope", nullable = false, length = 64)
+    private String signalScope;
+
     @Column(name = "campaign_id")
     private String campaignId;
 
@@ -75,6 +81,22 @@ public class MarketSignal {
 
     public void setChannel(String channel) {
         this.channel = channel;
+    }
+
+    public String getSignalType() {
+        return signalType;
+    }
+
+    public void setSignalType(String signalType) {
+        this.signalType = signalType;
+    }
+
+    public String getSignalScope() {
+        return signalScope;
+    }
+
+    public void setSignalScope(String signalScope) {
+        this.signalScope = signalScope;
     }
 
     public String getCampaignId() {

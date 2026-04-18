@@ -132,17 +132,51 @@ class AnomalyDetectionServiceTest {
         assertThat(alerts).isEmpty();
     }
 
+    @Test
+    void detectAlertsIgnoresNonTrendSignalFamilies() {
+        MarketSignalRepository marketSignalRepository = Mockito.mock(MarketSignalRepository.class);
+        AnomalyAlertRepository anomalyAlertRepository = Mockito.mock(AnomalyAlertRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        AnomalyDetectionService service = new AnomalyDetectionService(
+                marketSignalRepository,
+                anomalyAlertRepository,
+                keywordMasterRepository,
+                new ObjectMapper(),
+                4000,
+                50
+        );
+
+        List<AnomalyAlert> alerts = service.detectAlerts(List.of(
+                signal("google", "loan app", "auction_signal", 9000, 80, 0),
+                signal("google", "loan app", "competitor_signal", 9000, 80, 0)
+        ));
+
+        assertThat(alerts).isEmpty();
+    }
+
     private static MarketSignal signal(String channel, String keywordId, int spend, long clicks, int fundingCount) {
+        return signal(channel, keywordId, "keyword_trend_signal", spend, clicks, fundingCount);
+    }
+
+    private static MarketSignal signal(
+            String channel,
+            String keywordId,
+            String signalType,
+            int spend,
+            long clicks,
+            int fundingCount
+    ) {
         MarketSignal signal = new MarketSignal();
         signal.setSignalDate(LocalDate.of(2026, 4, 18));
         signal.setChannel(channel);
         signal.setKeywordId(keywordId);
+        signal.setSignalType(signalType);
         signal.setSpend(BigDecimal.valueOf(spend));
         signal.setClicks(clicks);
         signal.setImpressions(clicks * 2);
         signal.setMetricsJson("""
-                {"trend_direction":"rising","attributed_funding_count":%d}
-                """.formatted(fundingCount));
+                {"signal_type":"%s","trend_direction":"rising","attributed_funding_count":%d}
+                """.formatted(signalType, fundingCount));
         return signal;
     }
 

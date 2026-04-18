@@ -189,6 +189,19 @@ class SchemaSmokeTest {
     }
 
     @Test
+    void marketSignalTypeMigrationAddsSignalTypeColumns() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V9__expand_market_signals_signal_type.sql"));
+
+        assertThat(sql).contains("ALTER TABLE market_signals");
+        assertThat(sql).contains("signal_type");
+        assertThat(sql).contains("signal_scope");
+        assertThat(sql).contains("idx_market_signals_type_date");
+
+        assertColumnName(MarketSignal.class, "signalType", "signal_type");
+        assertColumnName(MarketSignal.class, "signalScope", "signal_scope");
+    }
+
+    @Test
     void appFlywayConfigAvoidsUnsafeBaselineOnMigrate() throws IOException {
         String yaml = Files.readString(Path.of("src/main/resources/application.yml"));
         assertThat(yaml).contains("spring:");
