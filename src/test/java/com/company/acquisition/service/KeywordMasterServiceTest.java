@@ -115,6 +115,81 @@ class KeywordMasterServiceTest {
         assertThat(saved.getLastSeenAt()).isEqualTo(OffsetDateTime.parse("2026-04-18T12:00:00Z"));
     }
 
+    @Test
+    void refreshFromTouchpointsClassifiesBrandDefenseCompetitorGenericAndExploratoryKeywords() {
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        KeywordMasterRepository keywordMasterRepository = Mockito.mock(KeywordMasterRepository.class);
+        when(touchpointRepository.findAll()).thenReturn(List.of(
+                touchpoint("google", "Ralph", "2026-04-18T08:00:00Z"),
+                touchpoint("apple_search_ads", "Ralph App Login", "2026-04-18T08:15:00Z"),
+                touchpoint("google", "MoneyLion Alternative", "2026-04-18T08:30:00Z"),
+                touchpoint("meta", "Instant Cash Advance", "2026-04-18T08:45:00Z"),
+                touchpoint("google", "How to improve credit before applying", "2026-04-18T09:00:00Z")
+        ));
+        when(keywordMasterRepository.findByNormalizedKeyword("ralph")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("ralph app login")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("moneylion alternative")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("instant cash advance")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.findByNormalizedKeyword("how to improve credit before applying")).thenReturn(Optional.empty());
+        when(keywordMasterRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        KeywordMasterService service = new KeywordMasterService(
+                touchpointRepository,
+                keywordMasterRepository,
+                new ObjectMapper()
+        );
+
+        service.refreshFromTouchpoints();
+
+        ArgumentCaptor<List<KeywordMaster>> captor = ArgumentCaptor.forClass(List.class);
+        verify(keywordMasterRepository).saveAll(captor.capture());
+        assertThat(captor.getValue())
+                .extracting(
+                        KeywordMaster::getNormalizedKeyword,
+                        KeywordMaster::getIntentCategory,
+                        KeywordMaster::getIntentType,
+                        KeywordMaster::getTheme,
+                        KeywordMaster::getKeywordCluster
+                )
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "ralph",
+                                "brand",
+                                "brand_core",
+                                "brand",
+                                "brand-core"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "ralph app login",
+                                "defense",
+                                "brand_defense",
+                                "brand",
+                                "brand-defense"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "moneylion alternative",
+                                "competitor",
+                                "competitor_conquest",
+                                "competition",
+                                "competitor-watch"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "instant cash advance",
+                                "generic",
+                                "high_intent_generic",
+                                "lending",
+                                "generic-high-intent"
+                        ),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "how to improve credit before applying",
+                                "exploratory",
+                                "exploratory_long_tail",
+                                "discovery",
+                                "exploratory-long-tail"
+                        )
+                );
+    }
+
     private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String touchTime) {
         AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
         touchpoint.setChannel(channel);

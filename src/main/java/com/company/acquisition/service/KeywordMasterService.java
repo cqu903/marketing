@@ -24,6 +24,8 @@ public class KeywordMasterService {
     private static final Set<String> HIGH_INTENT_TOKENS = Set.of("loan", "loans", "lending", "cash", "borrow", "credit", "advance", "app");
     private static final Set<String> COMPETITOR_TOKENS = Set.of("moneylion", "sofi", "creditninja", "upstart", "lendingclub");
     private static final Set<String> BRAND_TOKENS = Set.of("brand", "company", "ralph");
+    private static final Set<String> DEFENSE_TOKENS = Set.of("app", "login", "official", "site", "website", "download");
+    private static final Set<String> EXPLORATORY_TOKENS = Set.of("how", "what", "why", "guide", "tips", "before", "improve", "best");
 
     private final AcquisitionTouchpointRepository touchpointRepository;
     private final KeywordMasterRepository keywordMasterRepository;
@@ -106,16 +108,31 @@ public class KeywordMasterService {
 
     private KeywordClassification classify(String normalizedKeyword) {
         List<String> tokens = List.of(normalizedKeyword.split(" "));
-        if (tokens.stream().anyMatch(BRAND_TOKENS::contains)) {
-            return new KeywordClassification("brand", "brand_defense", "brand", "brand-core");
-        }
-        if (tokens.stream().anyMatch(COMPETITOR_TOKENS::contains)
+        boolean hasBrandToken = tokens.stream().anyMatch(BRAND_TOKENS::contains);
+        boolean hasDefenseToken = tokens.stream().anyMatch(DEFENSE_TOKENS::contains);
+        boolean hasCompetitorToken = tokens.stream().anyMatch(COMPETITOR_TOKENS::contains)
                 || normalizedKeyword.contains(" vs ")
                 || normalizedKeyword.contains(" compare ")
-                || normalizedKeyword.contains(" alternative ")) {
+                || normalizedKeyword.contains(" alternative ");
+        boolean hasExploratoryToken = tokens.stream().anyMatch(EXPLORATORY_TOKENS::contains);
+        boolean hasHighIntentToken = tokens.stream().anyMatch(HIGH_INTENT_TOKENS::contains);
+
+        if (hasBrandToken && hasDefenseToken) {
+            return new KeywordClassification("defense", "brand_defense", "brand", "brand-defense");
+        }
+        if (hasBrandToken && tokens.size() == 1) {
+            return new KeywordClassification("brand", "brand_core", "brand", "brand-core");
+        }
+        if (hasBrandToken) {
+            return new KeywordClassification("brand", "brand_defense", "brand", "brand-core");
+        }
+        if (hasCompetitorToken) {
             return new KeywordClassification("competitor", "competitor_conquest", "competition", "competitor-watch");
         }
-        if (tokens.stream().anyMatch(HIGH_INTENT_TOKENS::contains)) {
+        if (hasExploratoryToken && tokens.size() >= 4) {
+            return new KeywordClassification("exploratory", "exploratory_long_tail", "discovery", "exploratory-long-tail");
+        }
+        if (hasHighIntentToken) {
             return new KeywordClassification("generic", "high_intent_generic", "lending", "generic-high-intent");
         }
         return new KeywordClassification("exploratory", "exploratory_long_tail", "discovery", "exploratory-long-tail");
