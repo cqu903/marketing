@@ -11,6 +11,8 @@ import com.company.acquisition.repository.RecommendationFeedbackRepository;
 import com.company.acquisition.repository.RecommendationRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,7 +39,10 @@ class RecommendationControllerTest {
 
     @Test
     void listRecommendationsReturnsItems() throws Exception {
-        when(recommendationRepository.findAllByOrderByRecommendationDateDescIdDesc()).thenReturn(List.of(sampleRecommendation()));
+        when(recommendationRepository.findAll(PageRequest.of(0, 20, org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Direction.DESC, "recommendationDate").and(
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "id")))))
+                .thenReturn(new PageImpl<>(List.of(sampleRecommendation()), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/recommendations"))
                 .andExpect(status().isOk())
@@ -45,7 +50,36 @@ class RecommendationControllerTest {
                 .andExpect(jsonPath("$.items[0].recommendationId").value("rec-123"))
                 .andExpect(jsonPath("$.items[0].actionType").value("raise_bid"))
                 .andExpect(jsonPath("$.items[0].reasonCodes[0]").value("trend_rising"))
-                .andExpect(jsonPath("$.items[0].status").value("generated"));
+                .andExpect(jsonPath("$.items[0].status").value("generated"))
+                .andExpect(jsonPath("$.meta.page").value(0))
+                .andExpect(jsonPath("$.meta.size").value(20))
+                .andExpect(jsonPath("$.meta.totalItems").value(1))
+                .andExpect(jsonPath("$.meta.sortBy").value("recommendationDate"))
+                .andExpect(jsonPath("$.meta.sortDirection").value("desc"));
+    }
+
+    @Test
+    void listRecommendationsSupportsPagingFilteringAndSorting() throws Exception {
+        when(recommendationRepository.findAllByStatus(
+                org.mockito.ArgumentMatchers.eq("generated"),
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+        )).thenReturn(new PageImpl<>(List.of(sampleRecommendation()), PageRequest.of(1, 5), 6));
+
+        mockMvc.perform(get("/recommendations")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("sortBy", "confidenceScore")
+                        .param("sortDirection", "asc")
+                        .param("status", "generated"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].recommendationId").value("rec-123"))
+                .andExpect(jsonPath("$.meta.page").value(1))
+                .andExpect(jsonPath("$.meta.size").value(5))
+                .andExpect(jsonPath("$.meta.totalItems").value(6))
+                .andExpect(jsonPath("$.meta.totalPages").value(2))
+                .andExpect(jsonPath("$.meta.sortBy").value("confidenceScore"))
+                .andExpect(jsonPath("$.meta.sortDirection").value("asc"))
+                .andExpect(jsonPath("$.meta.status").value("generated"));
     }
 
     @Test
