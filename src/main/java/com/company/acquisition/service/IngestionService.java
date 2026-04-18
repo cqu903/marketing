@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -17,6 +18,65 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class IngestionService {
+
+    private static final Map<String, ChannelFieldMapping> FIELD_MAPPINGS = Map.of(
+            "google",
+            new ChannelFieldMapping(
+                    List.of("campaign_id"),
+                    List.of("ad_group_id"),
+                    List.of("keyword_id"),
+                    List.of("creative_id"),
+                    List.of("click_identifier", "gclid"),
+                    List.of("referrer", "final_url"),
+                    List.of("attribution_token"),
+                    List.of("device_platform", "device"),
+                    List.of("geography", "geo"),
+                    List.of("keyword_text"),
+                    List.of("touch_time")
+            ),
+            "meta",
+            new ChannelFieldMapping(
+                    List.of("campaign_id", "campaignId"),
+                    List.of("ad_group_id", "ad_set_id", "adSetId"),
+                    List.of("keyword_id", "ad_id", "adId"),
+                    List.of("creative_id"),
+                    List.of("click_identifier", "fbclid"),
+                    List.of("referrer", "landing_page_url"),
+                    List.of("attribution_token"),
+                    List.of("device_platform", "publisher_platform"),
+                    List.of("geography", "country"),
+                    List.of("keyword_text", "keyword_text_snapshot"),
+                    List.of("touch_time")
+            ),
+            "apple_search_ads",
+            new ChannelFieldMapping(
+                    List.of("campaign_id", "campaignId"),
+                    List.of("ad_group_id", "adGroupId"),
+                    List.of("keyword_id", "keywordId"),
+                    List.of("creative_id", "creativeSetId"),
+                    List.of("click_identifier", "tapId"),
+                    List.of("referrer"),
+                    List.of("attribution_token", "orgId"),
+                    List.of("device_platform", "deviceClass"),
+                    List.of("geography", "countryOrRegion"),
+                    List.of("keyword_text", "keyword"),
+                    List.of("touch_time", "touchTime")
+            ),
+            "google_play",
+            new ChannelFieldMapping(
+                    List.of("campaign_id", "campaign"),
+                    List.of("ad_group_id", "adGroup"),
+                    List.of("keyword_id", "keyword"),
+                    List.of("creative_id", "creativeAssetId"),
+                    List.of("click_identifier", "gclid"),
+                    List.of("referrer"),
+                    List.of("attribution_token", "installReferrer"),
+                    List.of("device_platform", "devicePlatform"),
+                    List.of("geography", "storeCountry"),
+                    List.of("keyword_text", "searchTerm"),
+                    List.of("touch_time", "eventTime")
+            )
+    );
 
     private final GoogleAdsClient googleAdsClient;
     private final MetaAdsClient metaAdsClient;
@@ -72,19 +132,20 @@ public class IngestionService {
     }
 
     private AcquisitionTouchpoint normalizeRow(String channel, Map<String, String> row) {
+        ChannelFieldMapping fieldMapping = FIELD_MAPPINGS.getOrDefault(channel, ChannelFieldMapping.defaultMapping());
         AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
         touchpoint.setChannel(channel);
-        touchpoint.setCampaignId(row.get("campaign_id"));
-        touchpoint.setAdGroupId(row.get("ad_group_id"));
-        touchpoint.setKeywordId(row.get("keyword_id"));
-        touchpoint.setCreativeId(row.get("creative_id"));
-        touchpoint.setClickIdentifier(row.get("click_identifier"));
-        touchpoint.setReferrer(row.get("referrer"));
-        touchpoint.setAttributionToken(row.get("attribution_token"));
-        touchpoint.setDevicePlatform(row.get("device_platform"));
-        touchpoint.setGeography(row.get("geography"));
-        touchpoint.setKeywordTextSnapshot(row.get("keyword_text"));
-        touchpoint.setTouchTime(OffsetDateTime.parse(row.get("touch_time")));
+        touchpoint.setCampaignId(fieldMapping.read(row, fieldMapping.campaignIdKeys()));
+        touchpoint.setAdGroupId(fieldMapping.read(row, fieldMapping.adGroupIdKeys()));
+        touchpoint.setKeywordId(fieldMapping.read(row, fieldMapping.keywordIdKeys()));
+        touchpoint.setCreativeId(fieldMapping.read(row, fieldMapping.creativeIdKeys()));
+        touchpoint.setClickIdentifier(fieldMapping.read(row, fieldMapping.clickIdentifierKeys()));
+        touchpoint.setReferrer(fieldMapping.read(row, fieldMapping.referrerKeys()));
+        touchpoint.setAttributionToken(fieldMapping.read(row, fieldMapping.attributionTokenKeys()));
+        touchpoint.setDevicePlatform(fieldMapping.read(row, fieldMapping.devicePlatformKeys()));
+        touchpoint.setGeography(fieldMapping.read(row, fieldMapping.geographyKeys()));
+        touchpoint.setKeywordTextSnapshot(fieldMapping.read(row, fieldMapping.keywordTextKeys()));
+        touchpoint.setTouchTime(OffsetDateTime.parse(fieldMapping.readRequired(row, fieldMapping.touchTimeKeys(), "touch_time")));
         touchpoint.setRawPayloadJson(toJson(row));
         return touchpoint;
     }
@@ -94,6 +155,54 @@ public class IngestionService {
             return objectMapper.writeValueAsString(row);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Failed to serialize ingestion payload", exception);
+        }
+    }
+
+    private record ChannelFieldMapping(
+            List<String> campaignIdKeys,
+            List<String> adGroupIdKeys,
+            List<String> keywordIdKeys,
+            List<String> creativeIdKeys,
+            List<String> clickIdentifierKeys,
+            List<String> referrerKeys,
+            List<String> attributionTokenKeys,
+            List<String> devicePlatformKeys,
+            List<String> geographyKeys,
+            List<String> keywordTextKeys,
+            List<String> touchTimeKeys
+    ) {
+
+        private static ChannelFieldMapping defaultMapping() {
+            return new ChannelFieldMapping(
+                    List.of("campaign_id"),
+                    List.of("ad_group_id"),
+                    List.of("keyword_id"),
+                    List.of("creative_id"),
+                    List.of("click_identifier"),
+                    List.of("referrer"),
+                    List.of("attribution_token"),
+                    List.of("device_platform"),
+                    List.of("geography"),
+                    List.of("keyword_text"),
+                    List.of("touch_time")
+            );
+        }
+
+        private String read(Map<String, String> row, List<String> candidateKeys) {
+            return candidateKeys.stream()
+                    .filter(row::containsKey)
+                    .map(row::get)
+                    .filter(value -> value != null && !value.isBlank())
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        private String readRequired(Map<String, String> row, List<String> candidateKeys, String fieldName) {
+            String value = read(row, candidateKeys);
+            if (value == null) {
+                throw new IllegalArgumentException("Missing required field '" + fieldName + "'");
+            }
+            return value;
         }
     }
 }

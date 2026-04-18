@@ -92,10 +92,10 @@ class IngestionServiceTest {
         );
 
         OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T10:00:00Z");
-        when(googleAdsClient.fetchRows()).thenReturn(List.of(row("g-campaign", touchTime)));
-        when(metaAdsClient.fetchRows()).thenReturn(List.of(row("m-campaign", touchTime.plusMinutes(1))));
-        when(appleSearchAdsClient.fetchRows()).thenReturn(List.of(row("a-campaign", touchTime.plusMinutes(2))));
-        when(googlePlayClient.fetchRows()).thenReturn(List.of(row("p-campaign", touchTime.plusMinutes(3))));
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(googleRow("g-campaign", touchTime)));
+        when(metaAdsClient.fetchRows()).thenReturn(List.of(metaRow("m-campaign", touchTime.plusMinutes(1))));
+        when(appleSearchAdsClient.fetchRows()).thenReturn(List.of(appleSearchAdsRow("a-campaign", touchTime.plusMinutes(2))));
+        when(googlePlayClient.fetchRows()).thenReturn(List.of(googlePlayRow("p-campaign", touchTime.plusMinutes(3))));
         when(touchpointRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
 
         ingestionService.ingestAllChannels();
@@ -108,9 +108,36 @@ class IngestionServiceTest {
                 .containsExactlyInAnyOrder("google", "meta", "apple_search_ads", "google_play");
         assertThat(saved.getValue())
                 .allSatisfy(touchpoint -> assertThat(touchpoint.getRawPayloadJson()).isNotBlank());
+        assertThat(saved.getValue())
+                .extracting(AcquisitionTouchpoint::getCampaignId)
+                .containsExactlyInAnyOrder("g-campaign", "m-campaign", "a-campaign", "p-campaign");
+        assertThat(saved.getValue())
+                .extracting(AcquisitionTouchpoint::getAdGroupId)
+                .containsExactlyInAnyOrder(
+                        "g-campaign-group",
+                        "m-campaign-group",
+                        "a-campaign-group",
+                        "p-campaign-group"
+                );
+        assertThat(saved.getValue())
+                .extracting(AcquisitionTouchpoint::getClickIdentifier)
+                .containsExactlyInAnyOrder(
+                        "g-campaign-click",
+                        "m-campaign-click",
+                        "a-campaign-click",
+                        "p-campaign-click"
+                );
+        assertThat(saved.getValue())
+                .extracting(AcquisitionTouchpoint::getKeywordTextSnapshot)
+                .containsExactlyInAnyOrder(
+                        "g-campaign-text",
+                        "m-campaign-text",
+                        "a-campaign-text",
+                        "p-campaign-text"
+                );
     }
 
-    private static Map<String, String> row(String campaignId, OffsetDateTime touchTime) {
+    private static Map<String, String> googleRow(String campaignId, OffsetDateTime touchTime) {
         return Map.ofEntries(
                 Map.entry("campaign_id", campaignId),
                 Map.entry("ad_group_id", campaignId + "-group"),
@@ -123,6 +150,53 @@ class IngestionServiceTest {
                 Map.entry("geography", "US"),
                 Map.entry("keyword_text", campaignId + "-text"),
                 Map.entry("touch_time", touchTime.toString())
+        );
+    }
+
+    private static Map<String, String> metaRow(String campaignId, OffsetDateTime touchTime) {
+        return Map.ofEntries(
+                Map.entry("campaign_id", campaignId),
+                Map.entry("ad_set_id", campaignId + "-group"),
+                Map.entry("ad_id", campaignId + "-keyword"),
+                Map.entry("creative_id", campaignId + "-creative"),
+                Map.entry("fbclid", campaignId + "-click"),
+                Map.entry("landing_page_url", "https://example.com/" + campaignId),
+                Map.entry("attribution_token", campaignId + "-token"),
+                Map.entry("publisher_platform", "facebook"),
+                Map.entry("country", "US"),
+                Map.entry("keyword_text", campaignId + "-text"),
+                Map.entry("touch_time", touchTime.toString())
+        );
+    }
+
+    private static Map<String, String> appleSearchAdsRow(String campaignId, OffsetDateTime touchTime) {
+        return Map.ofEntries(
+                Map.entry("campaignId", campaignId),
+                Map.entry("adGroupId", campaignId + "-group"),
+                Map.entry("keywordId", campaignId + "-keyword"),
+                Map.entry("creativeSetId", campaignId + "-creative"),
+                Map.entry("tapId", campaignId + "-click"),
+                Map.entry("orgId", campaignId + "-token"),
+                Map.entry("deviceClass", "iphone"),
+                Map.entry("countryOrRegion", "SG"),
+                Map.entry("keyword", campaignId + "-text"),
+                Map.entry("touchTime", touchTime.toString())
+        );
+    }
+
+    private static Map<String, String> googlePlayRow(String campaignId, OffsetDateTime touchTime) {
+        return Map.ofEntries(
+                Map.entry("campaign", campaignId),
+                Map.entry("adGroup", campaignId + "-group"),
+                Map.entry("keyword", campaignId + "-keyword"),
+                Map.entry("creativeAssetId", campaignId + "-creative"),
+                Map.entry("gclid", campaignId + "-click"),
+                Map.entry("referrer", "https://play.google.com/store/apps/details?id=" + campaignId),
+                Map.entry("installReferrer", campaignId + "-token"),
+                Map.entry("devicePlatform", "android"),
+                Map.entry("storeCountry", "IN"),
+                Map.entry("searchTerm", campaignId + "-text"),
+                Map.entry("eventTime", touchTime.toString())
         );
     }
 }
