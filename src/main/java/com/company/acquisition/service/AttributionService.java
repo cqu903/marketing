@@ -12,10 +12,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -94,20 +97,44 @@ public class AttributionService {
         String userId = value(funnelEvent, "user_id");
         String applicationId = value(funnelEvent, "application_id");
         String loanId = value(funnelEvent, "loan_id");
+        Set<String> matchedKeys = matchedKeys(touchpoint, funnelEvent);
+        String platformStrength = platformStrength(matchedKeys);
+        String businessStrength = businessStrength(matchedKeys);
+        String conflictLabel = conflictLabel(platformStrength, businessStrength);
 
         Map<String, String> platformAttribution = new LinkedHashMap<>();
+        platformAttribution.put("truth_type", "platform_truth");
         platformAttribution.put("channel", value(touchpoint, "channel"));
         platformAttribution.put("campaign_id", value(touchpoint, "campaign_id"));
         platformAttribution.put("ad_group_id", value(touchpoint, "ad_group_id"));
         platformAttribution.put("keyword_id", value(touchpoint, "keyword_id"));
+        putIfPresent(platformAttribution, "creative_id", value(touchpoint, "creative_id"));
+        putIfPresent(platformAttribution, "click_identifier", value(touchpoint, "click_identifier"));
+        putIfPresent(platformAttribution, "attribution_token", value(touchpoint, "attribution_token"));
+        putIfPresent(platformAttribution, "referrer", value(touchpoint, "referrer"));
+        platformAttribution.put("attribution_strength", platformStrength);
+        putIfPresent(platformAttribution, "matched_on", joinMatchedKeys(
+                matchedKeys,
+                Set.of("click_identifier", "attribution_token", "referrer")
+        ));
 
         Map<String, String> internalAttribution = new LinkedHashMap<>();
+        internalAttribution.put("truth_type", "business_truth");
         internalAttribution.put("channel", value(touchpoint, "channel"));
         internalAttribution.put("campaign_id", value(touchpoint, "campaign_id"));
         internalAttribution.put("ad_group_id", value(touchpoint, "ad_group_id"));
         internalAttribution.put("keyword_id", value(touchpoint, "keyword_id"));
+        putIfPresent(internalAttribution, "user_id", userId);
         putIfPresent(internalAttribution, "application_id", applicationId);
         putIfPresent(internalAttribution, "loan_id", loanId);
+        putIfPresent(internalAttribution, "event_type", value(funnelEvent, "event_type"));
+        putIfPresent(internalAttribution, "event_time", value(funnelEvent, "event_time"));
+        internalAttribution.put("attribution_strength", businessStrength);
+        internalAttribution.put("conflict_label", conflictLabel);
+        putIfPresent(internalAttribution, "matched_on", joinMatchedKeys(
+                matchedKeys,
+                Set.of("user_id", "application_id", "loan_id")
+        ));
 
         return new AttributionBridgeResult(
                 userId,
@@ -124,16 +151,30 @@ public class AttributionService {
             return null;
         }
 
+        Map<String, String> touchpointPayload = payloadIdentifiers(touchpoint.getRawPayloadJson());
         Map<String, String> touchpointData = new LinkedHashMap<>();
         touchpointData.put("channel", nullSafe(touchpoint.getChannel()));
         touchpointData.put("campaign_id", nullSafe(touchpoint.getCampaignId()));
         touchpointData.put("ad_group_id", nullSafe(touchpoint.getAdGroupId()));
         touchpointData.put("keyword_id", nullSafe(touchpoint.getKeywordId()));
+        touchpointData.put("creative_id", nullSafe(touchpoint.getCreativeId()));
+        touchpointData.put("user_id", nullSafe(firstNonBlank(touchpoint.getUserId(), touchpointPayload.get("user_id"))));
+        touchpointData.put("application_id", nullSafe(firstNonBlank(touchpoint.getApplicationId(), touchpointPayload.get("application_id"))));
+        touchpointData.put("loan_id", nullSafe(touchpointPayload.get("loan_id")));
+        touchpointData.put("click_identifier", nullSafe(firstNonBlank(touchpoint.getClickIdentifier(), touchpointPayload.get("click_identifier"))));
+        touchpointData.put("attribution_token", nullSafe(firstNonBlank(touchpoint.getAttributionToken(), touchpointPayload.get("attribution_token"))));
+        touchpointData.put("referrer", nullSafe(firstNonBlank(touchpoint.getReferrer(), touchpointPayload.get("referrer"))));
 
+        Map<String, String> eventPayload = payloadIdentifiers(funnelEvent.getPayloadJson());
         Map<String, String> funnelData = new LinkedHashMap<>();
         funnelData.put("user_id", nullSafe(funnelEvent.getUserId()));
         funnelData.put("application_id", nullSafe(funnelEvent.getApplicationId()));
         funnelData.put("loan_id", nullSafe(funnelEvent.getLoanId()));
+        funnelData.put("event_type", nullSafe(funnelEvent.getEventType()));
+        funnelData.put("event_time", funnelEvent.getEventTime() == null ? "" : funnelEvent.getEventTime().toString());
+        funnelData.put("click_identifier", nullSafe(eventPayload.get("click_identifier")));
+        funnelData.put("attribution_token", nullSafe(eventPayload.get("attribution_token")));
+        funnelData.put("referrer", nullSafe(eventPayload.get("referrer")));
 
         AttributionBridgeResult result = buildAttributionBridge(touchpointData, funnelData);
 
@@ -164,6 +205,9 @@ public class AttributionService {
         drilldown.put("campaign_id", firstNonBlank(platformAttribution.get("campaign_id"), internalAttribution.get("campaign_id")));
         drilldown.put("ad_group_id", firstNonBlank(platformAttribution.get("ad_group_id"), internalAttribution.get("ad_group_id")));
         drilldown.put("keyword_id", firstNonBlank(platformAttribution.get("keyword_id"), internalAttribution.get("keyword_id")));
+        drilldown.put("conflict_label", internalAttribution.get("conflict_label"));
+        drilldown.put("platform_attribution_strength", platformAttribution.get("attribution_strength"));
+        drilldown.put("business_attribution_strength", internalAttribution.get("attribution_strength"));
         drilldown.put("resolved_at", bridge.getResolvedAt());
         drilldown.put("platform_attribution", platformAttribution);
         drilldown.put("internal_attribution", internalAttribution);
@@ -201,6 +245,12 @@ public class AttributionService {
         if (sameValue(touchpointIdentifiers.clickIdentifier(), eventIdentifiers.clickIdentifier())) {
             score += 80;
         }
+        if (sameValue(touchpointIdentifiers.attributionToken(), eventIdentifiers.attributionToken())) {
+            score += 75;
+        }
+        if (sameValue(touchpointIdentifiers.referrer(), eventIdentifiers.referrer())) {
+            score += 70;
+        }
         if (sameValue(touchpointIdentifiers.userId(), eventIdentifiers.userId())) {
             score += 40;
         }
@@ -224,8 +274,48 @@ public class AttributionService {
         return value == null ? "" : value;
     }
 
+    private static Set<String> matchedKeys(Map<String, String> touchpoint, Map<String, String> funnelEvent) {
+        Set<String> matches = new LinkedHashSet<>();
+        for (String key : List.of("click_identifier", "attribution_token", "referrer", "user_id", "application_id", "loan_id")) {
+            if (sameNonBlankValue(value(touchpoint, key), value(funnelEvent, key))) {
+                matches.add(key);
+            }
+        }
+        return matches;
+    }
+
+    private static boolean sameNonBlankValue(String left, String right) {
+        return !left.isBlank() && left.equals(right);
+    }
+
+    private static String platformStrength(Set<String> matchedKeys) {
+        return intersects(matchedKeys, Set.of("click_identifier", "attribution_token", "referrer")) ? "strong" : "weak";
+    }
+
+    private static String businessStrength(Set<String> matchedKeys) {
+        return intersects(matchedKeys, Set.of("application_id", "loan_id")) ? "strong" : "weak";
+    }
+
+    private static String conflictLabel(String platformStrength, String businessStrength) {
+        return "platform_" + platformStrength + "_business_" + businessStrength;
+    }
+
+    private static boolean intersects(Set<String> values, Set<String> targets) {
+        Set<String> overlap = new HashSet<>(values);
+        overlap.retainAll(targets);
+        return !overlap.isEmpty();
+    }
+
+    private static String joinMatchedKeys(Set<String> matchedKeys, Set<String> allowedKeys) {
+        String joined = matchedKeys.stream()
+                .filter(allowedKeys::contains)
+                .reduce((left, right) -> left + "," + right)
+                .orElse("");
+        return joined.isBlank() ? null : joined;
+    }
+
     private static void putIfPresent(Map<String, String> target, String key, String value) {
-        if (!value.isEmpty()) {
+        if (value != null && !value.isEmpty()) {
             target.put(key, value);
         }
     }
@@ -244,13 +334,9 @@ public class AttributionService {
                 firstNonBlank(touchpoint.getUserId(), payload.get("user_id")),
                 firstNonBlank(touchpoint.getApplicationId(), payload.get("application_id")),
                 payload.get("loan_id"),
-                firstNonBlank(
-                        touchpoint.getClickIdentifier(),
-                        touchpoint.getAttributionToken(),
-                        payload.get("click_identifier"),
-                        payload.get("attribution_token"),
-                        payload.get("referrer")
-                )
+                firstNonBlank(touchpoint.getClickIdentifier(), payload.get("click_identifier")),
+                firstNonBlank(touchpoint.getAttributionToken(), payload.get("attribution_token")),
+                firstNonBlank(touchpoint.getReferrer(), payload.get("referrer"))
         );
     }
 
@@ -260,7 +346,9 @@ public class AttributionService {
                 firstNonBlank(event.getUserId(), payload.get("user_id")),
                 firstNonBlank(event.getApplicationId(), payload.get("application_id")),
                 firstNonBlank(event.getLoanId(), payload.get("loan_id")),
-                firstNonBlank(payload.get("click_identifier"), payload.get("attribution_token"), payload.get("referrer"))
+                payload.get("click_identifier"),
+                payload.get("attribution_token"),
+                payload.get("referrer")
         );
     }
 
@@ -322,7 +410,9 @@ public class AttributionService {
             String userId,
             String applicationId,
             String loanId,
-            String clickIdentifier
+            String clickIdentifier,
+            String attributionToken,
+            String referrer
     ) {
     }
 

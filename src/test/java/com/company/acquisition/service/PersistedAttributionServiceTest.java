@@ -52,7 +52,10 @@ class PersistedAttributionServiceTest {
         assertThat(bridge.getApplicationId()).isEqualTo("app-1");
         assertThat(bridge.getLoanId()).isEqualTo("loan-1");
         assertThat(bridge.getPlatformAttributionJson()).contains("campaign-1");
+        assertThat(bridge.getPlatformAttributionJson()).contains("platform_truth");
         assertThat(bridge.getInternalAttributionJson()).contains("loan-1");
+        assertThat(bridge.getInternalAttributionJson()).contains("business_truth");
+        assertThat(bridge.getInternalAttributionJson()).contains("platform_weak_business_strong");
         assertThat(bridge.getResolvedAt()).isNotNull();
     }
 
@@ -173,24 +176,24 @@ class PersistedAttributionServiceTest {
                         91L,
                         11L,
                         21L,
-                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\"}",
-                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\",\"application_id\":\"app-1\",\"loan_id\":\"loan-1\"}",
+                        "{\"truth_type\":\"platform_truth\",\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\",\"attribution_strength\":\"strong\"}",
+                        "{\"truth_type\":\"business_truth\",\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-1\",\"keyword_id\":\"keyword-1\",\"application_id\":\"app-1\",\"loan_id\":\"loan-1\",\"attribution_strength\":\"strong\",\"conflict_label\":\"platform_strong_business_strong\"}",
                         "2026-04-18T11:00:00Z"
                 ),
                 bridge(
                         92L,
                         12L,
                         22L,
-                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\"}",
-                        "{\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\",\"application_id\":\"app-2\"}",
+                        "{\"truth_type\":\"platform_truth\",\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\",\"attribution_strength\":\"weak\"}",
+                        "{\"truth_type\":\"business_truth\",\"channel\":\"google\",\"campaign_id\":\"campaign-1\",\"ad_group_id\":\"ad-group-2\",\"keyword_id\":\"keyword-2\",\"application_id\":\"app-2\",\"attribution_strength\":\"strong\",\"conflict_label\":\"platform_weak_business_strong\"}",
                         "2026-04-18T12:00:00Z"
                 ),
                 bridge(
                         93L,
                         13L,
                         23L,
-                        "{\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\"}",
-                        "{\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\",\"application_id\":\"app-9\"}",
+                        "{\"truth_type\":\"platform_truth\",\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\",\"attribution_strength\":\"weak\"}",
+                        "{\"truth_type\":\"business_truth\",\"channel\":\"meta\",\"campaign_id\":\"campaign-9\",\"ad_group_id\":\"ad-group-9\",\"keyword_id\":\"keyword-9\",\"application_id\":\"app-9\",\"attribution_strength\":\"weak\",\"conflict_label\":\"platform_weak_business_weak\"}",
                         "2026-04-18T13:00:00Z"
                 )
         ));
@@ -220,6 +223,7 @@ class PersistedAttributionServiceTest {
         assertThat(results.getFirst()).containsEntry("campaign_id", "campaign-1");
         assertThat(results.getFirst()).containsEntry("ad_group_id", "ad-group-1");
         assertThat(results.getFirst()).containsEntry("keyword_id", "keyword-1");
+        assertThat(results.getFirst()).containsEntry("conflict_label", "platform_strong_business_strong");
     }
 
     private static AcquisitionTouchpoint storedTouchpoint(Long id, String userId, String applicationId) {

@@ -49,8 +49,8 @@
 
 ### 3. 双重归因桥补全，支持 platform truth / business truth 并显式处理冲突
 - [ ] 重构归因逻辑，支持按 `click_identifier`、`user_id`、`application_id`、`loan_id` 等多键匹配，而不是只按 `application_id` / `user_id` 找第一条事件。
-- [ ] 归因桥应明确区分 platform attribution 与 internal attribution，而不是当前两份 JSON 里基本写入同一套触点信息。
-- [ ] 为归因结果增加冲突标签：`platform_strong_business_strong`、`platform_strong_business_weak`、`platform_weak_business_strong`、`platform_weak_business_weak`。
+- [x] 归因桥应明确区分 platform attribution 与 internal attribution，而不是当前两份 JSON 里基本写入同一套触点信息。
+- [x] 为归因结果增加冲突标签：`platform_strong_business_strong`、`platform_strong_business_weak`、`platform_weak_business_strong`、`platform_weak_business_weak`。
 - [x] 增加归因时序规则，保证触点发生时间早于漏斗转化时间，避免错误串联。
 - [ ] 增加同一用户多触点、多申请、多 loan 的归因测试，覆盖晚到事件与部分 ID 缺失场景。
 - [x] 增加归因桥查询与分析能力，支持回溯到 channel / campaign / ad group / keyword。
