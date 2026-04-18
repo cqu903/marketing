@@ -7,11 +7,15 @@ import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
 import com.company.acquisition.repository.FunnelEventRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -31,6 +35,8 @@ public class AttributionService {
     private final FunnelEventRepository funnelEventRepository;
     private final AttributionBridgeRepository attributionBridgeRepository;
     private final ObjectMapper objectMapper;
+    private static final TypeReference<Map<String, Object>> JSON_MAP = new TypeReference<>() {
+    };
 
     public AttributionService(
             AcquisitionTouchpointRepository touchpointRepository,
@@ -122,19 +128,43 @@ public class AttributionService {
 
     private FunnelEvent findMatchingEvent(AcquisitionTouchpoint touchpoint, List<FunnelEvent> funnelEvents) {
         return funnelEvents.stream()
-                .filter(event -> matches(touchpoint, event))
-                .findFirst()
+                .map(event -> candidateFor(touchpoint, event))
+                .flatMap(Optional::stream)
+                .max(Comparator.comparingInt(AttributionCandidate::score)
+                        .thenComparing(AttributionCandidate::eventTime, Comparator.reverseOrder())
+                        .thenComparing(AttributionCandidate::eventId, Comparator.nullsLast(Long::compareTo)))
+                .map(AttributionCandidate::event)
                 .orElse(null);
     }
 
-    private boolean matches(AcquisitionTouchpoint touchpoint, FunnelEvent event) {
-        if (touchpoint.getApplicationId() != null && event.getApplicationId() != null) {
-            return touchpoint.getApplicationId().equals(event.getApplicationId());
+    private Optional<AttributionCandidate> candidateFor(AcquisitionTouchpoint touchpoint, FunnelEvent event) {
+        if (touchpoint.getTouchTime() != null
+                && event.getEventTime() != null
+                && event.getEventTime().isBefore(touchpoint.getTouchTime())) {
+            return Optional.empty();
         }
-        if (touchpoint.getUserId() != null && event.getUserId() != null) {
-            return touchpoint.getUserId().equals(event.getUserId());
+
+        IdentifierSet touchpointIdentifiers = identifiersFor(touchpoint);
+        IdentifierSet eventIdentifiers = identifiersFor(event);
+        int score = 0;
+
+        if (sameValue(touchpointIdentifiers.applicationId(), eventIdentifiers.applicationId())) {
+            score += 100;
         }
-        return false;
+        if (sameValue(touchpointIdentifiers.loanId(), eventIdentifiers.loanId())) {
+            score += 90;
+        }
+        if (sameValue(touchpointIdentifiers.clickIdentifier(), eventIdentifiers.clickIdentifier())) {
+            score += 80;
+        }
+        if (sameValue(touchpointIdentifiers.userId(), eventIdentifiers.userId())) {
+            score += 40;
+        }
+
+        if (score == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new AttributionCandidate(event, score));
     }
 
     private String writeJson(Map<String, String> value) {
@@ -162,5 +192,82 @@ public class AttributionService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private IdentifierSet identifiersFor(AcquisitionTouchpoint touchpoint) {
+        Map<String, String> payload = payloadIdentifiers(touchpoint.getRawPayloadJson());
+        return new IdentifierSet(
+                firstNonBlank(touchpoint.getUserId(), payload.get("user_id")),
+                firstNonBlank(touchpoint.getApplicationId(), payload.get("application_id")),
+                payload.get("loan_id"),
+                firstNonBlank(
+                        touchpoint.getClickIdentifier(),
+                        touchpoint.getAttributionToken(),
+                        payload.get("click_identifier"),
+                        payload.get("attribution_token"),
+                        payload.get("referrer")
+                )
+        );
+    }
+
+    private IdentifierSet identifiersFor(FunnelEvent event) {
+        Map<String, String> payload = payloadIdentifiers(event.getPayloadJson());
+        return new IdentifierSet(
+                firstNonBlank(event.getUserId(), payload.get("user_id")),
+                firstNonBlank(event.getApplicationId(), payload.get("application_id")),
+                firstNonBlank(event.getLoanId(), payload.get("loan_id")),
+                firstNonBlank(payload.get("click_identifier"), payload.get("attribution_token"), payload.get("referrer"))
+        );
+    }
+
+    private Map<String, String> payloadIdentifiers(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> payload = objectMapper.readValue(payloadJson, JSON_MAP);
+            Map<String, String> values = new HashMap<>();
+            for (String key : List.of("user_id", "application_id", "loan_id", "click_identifier", "attribution_token", "referrer")) {
+                Object value = payload.get(key);
+                if (value instanceof String stringValue && !stringValue.isBlank()) {
+                    values.put(key, stringValue);
+                }
+            }
+            return values;
+        } catch (Exception exception) {
+            return Map.of();
+        }
+    }
+
+    private boolean sameValue(String left, String right) {
+        return left != null && right != null && left.equals(right);
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private record IdentifierSet(
+            String userId,
+            String applicationId,
+            String loanId,
+            String clickIdentifier
+    ) {
+    }
+
+    private record AttributionCandidate(FunnelEvent event, int score) {
+
+        private OffsetDateTime eventTime() {
+            return event.getEventTime();
+        }
+
+        private Long eventId() {
+            return event.getId();
+        }
     }
 }
