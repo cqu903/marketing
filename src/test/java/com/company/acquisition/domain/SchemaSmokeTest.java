@@ -124,6 +124,20 @@ class SchemaSmokeTest {
     }
 
     @Test
+    void touchpointPlatformMetricsMigrationAddsRawPlatformMetricColumns() throws IOException, Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V7__add_touchpoint_platform_metrics.sql"));
+
+        assertThat(sql).contains("ALTER TABLE acquisition_touchpoints");
+        assertThat(sql).contains("platform_spend");
+        assertThat(sql).contains("platform_impressions");
+        assertThat(sql).contains("platform_clicks");
+
+        assertColumnName(AcquisitionTouchpoint.class, "platformSpend", "platform_spend");
+        assertColumnName(AcquisitionTouchpoint.class, "platformImpressions", "platform_impressions");
+        assertColumnName(AcquisitionTouchpoint.class, "platformClicks", "platform_clicks");
+    }
+
+    @Test
     void anomalySchemaMigrationAddsAlertTable() throws IOException {
         String sql = Files.readString(Path.of("src/main/resources/db/migration/V3__add_anomaly_alerts.sql"));
 

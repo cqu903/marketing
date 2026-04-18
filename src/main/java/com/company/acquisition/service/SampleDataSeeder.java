@@ -4,6 +4,7 @@ import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.domain.signals.KeywordMaster;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.company.acquisition.repository.KeywordMasterRepository;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,9 @@ public class SampleDataSeeder {
         touchpoint.setUserId(userId);
         touchpoint.setApplicationId(applicationId);
         touchpoint.setTouchTime(OffsetDateTime.now().minusHours(2));
+        touchpoint.setPlatformSpend(new BigDecimal("12.50"));
+        touchpoint.setPlatformImpressions(120L);
+        touchpoint.setPlatformClicks("app-2".equals(applicationId) ? 3L : 2L);
         touchpoint.setRawPayloadJson("{\"seeded\":true}");
         return touchpoint;
     }

@@ -3,6 +3,7 @@ package com.company.acquisition.service;
 import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,9 @@ public class SignalService {
             String channel,
             String keywordKey,
             Map<String, Object> payload,
+            BigDecimal spend,
+            long impressions,
+            long clicks,
             long touchpoints,
             long attributedFundingCount
     ) {
@@ -106,12 +110,32 @@ public class SignalService {
                 .filter(java.util.Objects::nonNull)
                 .mapToLong(applicationId -> fundingByApplicationId.getOrDefault(applicationId, 0L))
                 .sum();
+        BigDecimal spend = touchpoints.stream()
+                .map(AcquisitionTouchpoint::getPlatformSpend)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long impressions = touchpoints.stream()
+                .map(AcquisitionTouchpoint::getPlatformImpressions)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .sum();
+        long clicks = touchpoints.stream()
+                .map(AcquisitionTouchpoint::getPlatformClicks)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .sum();
         payload.put("attributed_funding_count", Math.toIntExact(attributedFundingCount));
+        payload.put("platform_spend", spend);
+        payload.put("platform_impressions", impressions);
+        payload.put("platform_clicks", clicks);
 
         return new KeywordSignalResult(
                 touchpoints.getFirst().getChannel(),
                 keywordKey,
                 Map.copyOf(payload),
+                spend,
+                impressions,
+                clicks,
                 touchpoints.size(),
                 attributedFundingCount
         );

@@ -8,6 +8,7 @@ import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -37,6 +38,9 @@ public class IngestionService {
                     List.of("device_platform", "device"),
                     List.of("geography", "geo"),
                     List.of("keyword_text"),
+                    List.of("spend", "cost_micros"),
+                    List.of("impressions"),
+                    List.of("clicks"),
                     List.of("touch_time")
             ),
             "meta",
@@ -51,6 +55,9 @@ public class IngestionService {
                     List.of("device_platform", "publisher_platform"),
                     List.of("geography", "country"),
                     List.of("keyword_text", "keyword_text_snapshot"),
+                    List.of("spend"),
+                    List.of("impressions"),
+                    List.of("clicks"),
                     List.of("touch_time")
             ),
             "apple_search_ads",
@@ -65,6 +72,9 @@ public class IngestionService {
                     List.of("device_platform", "deviceClass"),
                     List.of("geography", "countryOrRegion"),
                     List.of("keyword_text", "keyword"),
+                    List.of("localSpend", "spend"),
+                    List.of("impressions"),
+                    List.of("taps", "clicks"),
                     List.of("touch_time", "touchTime")
             ),
             "google_play",
@@ -79,6 +89,9 @@ public class IngestionService {
                     List.of("device_platform", "devicePlatform"),
                     List.of("geography", "storeCountry"),
                     List.of("keyword_text", "searchTerm"),
+                    List.of("cost", "spend"),
+                    List.of("impressions"),
+                    List.of("clicks"),
                     List.of("touch_time", "eventTime")
             )
     );
@@ -207,6 +220,9 @@ public class IngestionService {
         touchpoint.setDevicePlatform(fieldMapping.read(row, fieldMapping.devicePlatformKeys()));
         touchpoint.setGeography(fieldMapping.read(row, fieldMapping.geographyKeys()));
         touchpoint.setKeywordTextSnapshot(fieldMapping.read(row, fieldMapping.keywordTextKeys()));
+        touchpoint.setPlatformSpend(parseDecimal(row, fieldMapping.spendKeys(), "spend"));
+        touchpoint.setPlatformImpressions(parseLong(row, fieldMapping.impressionKeys(), "impressions"));
+        touchpoint.setPlatformClicks(parseLong(row, fieldMapping.clickKeys(), "clicks"));
         String touchTimeValue = fieldMapping.readRequired(row, fieldMapping.touchTimeKeys(), "touch_time");
         try {
             touchpoint.setTouchTime(OffsetDateTime.parse(touchTimeValue));
@@ -261,6 +277,40 @@ public class IngestionService {
         }
     }
 
+    private BigDecimal parseDecimal(Map<String, String> row, List<String> keys, String fieldName) {
+        String value = firstPresent(row, keys);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Invalid " + fieldName + " value '" + value + "'", exception);
+        }
+    }
+
+    private Long parseLong(Map<String, String> row, List<String> keys, String fieldName) {
+        String value = firstPresent(row, keys);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Invalid " + fieldName + " value '" + value + "'", exception);
+        }
+    }
+
+    private String firstPresent(Map<String, String> row, List<String> keys) {
+        for (String key : keys) {
+            String value = row.get(key);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private record ChannelFieldMapping(
             List<String> campaignIdKeys,
             List<String> adGroupIdKeys,
@@ -272,6 +322,9 @@ public class IngestionService {
             List<String> devicePlatformKeys,
             List<String> geographyKeys,
             List<String> keywordTextKeys,
+            List<String> spendKeys,
+            List<String> impressionKeys,
+            List<String> clickKeys,
             List<String> touchTimeKeys
     ) {
 
@@ -287,6 +340,9 @@ public class IngestionService {
                     List.of("device_platform"),
                     List.of("geography"),
                     List.of("keyword_text"),
+                    List.of("spend"),
+                    List.of("impressions"),
+                    List.of("clicks"),
                     List.of("touch_time")
             );
         }

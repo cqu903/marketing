@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -48,6 +49,15 @@ public class AcquisitionTouchpoint {
 
     @Column(name = "geography", length = 128)
     private String geography;
+
+    @Column(name = "platform_spend", precision = 18, scale = 4)
+    private BigDecimal platformSpend;
+
+    @Column(name = "platform_impressions")
+    private Long platformImpressions;
+
+    @Column(name = "platform_clicks")
+    private Long platformClicks;
 
     @Column(name = "user_id")
     private String userId;
@@ -182,6 +192,30 @@ public class AcquisitionTouchpoint {
 
     public void setTouchTime(OffsetDateTime touchTime) {
         this.touchTime = touchTime;
+    }
+
+    public BigDecimal getPlatformSpend() {
+        return platformSpend;
+    }
+
+    public void setPlatformSpend(BigDecimal platformSpend) {
+        this.platformSpend = platformSpend;
+    }
+
+    public Long getPlatformImpressions() {
+        return platformImpressions;
+    }
+
+    public void setPlatformImpressions(Long platformImpressions) {
+        this.platformImpressions = platformImpressions;
+    }
+
+    public Long getPlatformClicks() {
+        return platformClicks;
+    }
+
+    public void setPlatformClicks(Long platformClicks) {
+        this.platformClicks = platformClicks;
     }
 
     public String getRawPayloadJson() {

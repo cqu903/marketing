@@ -6,7 +6,6 @@ import com.company.acquisition.service.JobRunService;
 import com.company.acquisition.service.SignalService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -70,9 +69,9 @@ public class BuildSignalsJob {
         marketSignal.setSignalDate(LocalDate.now());
         marketSignal.setChannel(signal.channel());
         marketSignal.setKeywordId(signal.keywordKey());
-        marketSignal.setSpend(BigDecimal.ZERO);
-        marketSignal.setImpressions(signal.touchpoints());
-        marketSignal.setClicks(signal.touchpoints());
+        marketSignal.setSpend(signal.spend());
+        marketSignal.setImpressions(signal.impressions());
+        marketSignal.setClicks(signal.clicks());
         marketSignal.setMetricsJson(writeJson(signal.payload()));
         return marketSignal;
     }

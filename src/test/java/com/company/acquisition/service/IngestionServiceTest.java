@@ -15,6 +15,7 @@ import com.company.acquisition.connectors.MetaAdsClient;
 import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,9 @@ class IngestionServiceTest {
                 Map.entry("device_platform", "android"),
                 Map.entry("geography", "SG"),
                 Map.entry("keyword_text", "best puzzle app"),
+                Map.entry("spend", "123.45"),
+                Map.entry("impressions", "456"),
+                Map.entry("clicks", "78"),
                 Map.entry("touch_time", touchTime.toString())
         )));
         when(touchpointRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -76,6 +80,9 @@ class IngestionServiceTest {
         assertThat(touchpoint.getGeography()).isEqualTo("SG");
         assertThat(touchpoint.getKeywordTextSnapshot()).isEqualTo("best puzzle app");
         assertThat(touchpoint.getTouchTime()).isEqualTo(touchTime);
+        assertThat(touchpoint.getPlatformSpend()).isEqualByComparingTo(new BigDecimal("123.45"));
+        assertThat(touchpoint.getPlatformImpressions()).isEqualTo(456L);
+        assertThat(touchpoint.getPlatformClicks()).isEqualTo(78L);
         assertThat(touchpoint.getRawPayloadJson()).isNotBlank().contains("campaign_id");
     }
 
@@ -275,6 +282,47 @@ class IngestionServiceTest {
         verify(touchpointRepository, never()).saveAll(anyList());
     }
 
+    @Test
+    void ingestAllChannelsRejectsRowsWithInvalidPlatformMetricFormats() {
+        GoogleAdsClient googleAdsClient = Mockito.mock(GoogleAdsClient.class);
+        MetaAdsClient metaAdsClient = Mockito.mock(MetaAdsClient.class);
+        AppleSearchAdsClient appleSearchAdsClient = Mockito.mock(AppleSearchAdsClient.class);
+        GooglePlayClient googlePlayClient = Mockito.mock(GooglePlayClient.class);
+        AcquisitionTouchpointRepository touchpointRepository = Mockito.mock(AcquisitionTouchpointRepository.class);
+        IngestionService ingestionService = new IngestionService(
+                googleAdsClient,
+                metaAdsClient,
+                appleSearchAdsClient,
+                googlePlayClient,
+                touchpointRepository,
+                new ObjectMapper()
+        );
+
+        OffsetDateTime touchTime = OffsetDateTime.parse("2026-04-18T11:45:00Z");
+        when(googleAdsClient.fetchRows()).thenReturn(List.of(Map.ofEntries(
+                Map.entry("campaign_id", "bad-metrics"),
+                Map.entry("ad_group_id", "bad-metrics-group"),
+                Map.entry("keyword_id", "bad-metrics-keyword"),
+                Map.entry("keyword_text", "bad metrics keyword"),
+                Map.entry("touch_time", touchTime.toString()),
+                Map.entry("spend", "abc"),
+                Map.entry("impressions", "100"),
+                Map.entry("clicks", "10")
+        )));
+        when(metaAdsClient.fetchRows()).thenReturn(List.of());
+        when(appleSearchAdsClient.fetchRows()).thenReturn(List.of());
+        when(googlePlayClient.fetchRows()).thenReturn(List.of());
+
+        IngestionService.IngestionReport report = ingestionService.ingestAllChannels();
+
+        verify(touchpointRepository, never()).saveAll(anyList());
+        assertThat(report.persistedCount()).isZero();
+        assertThat(report.validationErrors()).singleElement().satisfies(error -> {
+            assertThat(error.channel()).isEqualTo("google");
+            assertThat(error.reason()).contains("spend");
+        });
+    }
+
     private static Map<String, String> googleRow(String campaignId, OffsetDateTime touchTime) {
         return Map.ofEntries(
                 Map.entry("campaign_id", campaignId),
@@ -287,6 +335,9 @@ class IngestionServiceTest {
                 Map.entry("device_platform", "ios"),
                 Map.entry("geography", "US"),
                 Map.entry("keyword_text", campaignId + "-text"),
+                Map.entry("spend", "10.50"),
+                Map.entry("impressions", "100"),
+                Map.entry("clicks", "5"),
                 Map.entry("touch_time", touchTime.toString())
         );
     }
@@ -303,6 +354,9 @@ class IngestionServiceTest {
                 Map.entry("publisher_platform", "facebook"),
                 Map.entry("country", "US"),
                 Map.entry("keyword_text", campaignId + "-text"),
+                Map.entry("spend", "7.25"),
+                Map.entry("impressions", "80"),
+                Map.entry("clicks", "6"),
                 Map.entry("touch_time", touchTime.toString())
         );
     }
@@ -318,6 +372,9 @@ class IngestionServiceTest {
                 Map.entry("deviceClass", "iphone"),
                 Map.entry("countryOrRegion", "SG"),
                 Map.entry("keyword", campaignId + "-text"),
+                Map.entry("localSpend", "5.75"),
+                Map.entry("impressions", "50"),
+                Map.entry("taps", "4"),
                 Map.entry("touchTime", touchTime.toString())
         );
     }
@@ -334,6 +391,9 @@ class IngestionServiceTest {
                 Map.entry("devicePlatform", "android"),
                 Map.entry("storeCountry", "IN"),
                 Map.entry("searchTerm", campaignId + "-text"),
+                Map.entry("cost", "8.40"),
+                Map.entry("impressions", "120"),
+                Map.entry("clicks", "9"),
                 Map.entry("eventTime", touchTime.toString())
         );
     }

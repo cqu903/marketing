@@ -30,7 +30,7 @@
 - [x] 为四个渠道分别定义字段映射规范，避免 `IngestionService` 继续只依赖统一的极简字段集合。
 - [x] 为接入数据增加幂等策略与去重策略，避免定时任务重复入库造成 touchpoint 污染。
 - [x] 增加 ingestion 失败、空数据、字段缺失、时间格式异常的校验与作业状态记录。
-- [ ] 为渠道采集增加“原始平台指标”入库能力，而不是在 `BuildSignalsJob` 中统一写死 `spend=0`、`impressions=touchpoints`、`clicks=touchpoints`。
+- [x] 为渠道采集增加“原始平台指标”入库能力，而不是在 `BuildSignalsJob` 中统一写死 `spend=0`、`impressions=touchpoints`、`clicks=touchpoints`。
 
 当前实现说明：
 - `src/main/java/com/company/acquisition/service/IngestionService.java` 目前只保存 channel / campaign / ad_group / keyword / click_identifier / user_id / application_id / touch_time 等极少数字段。

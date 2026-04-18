@@ -6,6 +6,7 @@ import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
 import com.company.acquisition.domain.acquisition.AttributionBridge;
 import com.company.acquisition.repository.AcquisitionTouchpointRepository;
 import com.company.acquisition.repository.AttributionBridgeRepository;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -36,9 +37,14 @@ class PersistedSignalServiceTest {
         assertThat(result.keywordKey()).isEqualTo("loan app");
         assertThat(result.touchpoints()).isEqualTo(2);
         assertThat(result.attributedFundingCount()).isEqualTo(2);
+        assertThat(result.spend()).isEqualByComparingTo("24.00");
+        assertThat(result.impressions()).isEqualTo(220L);
+        assertThat(result.clicks()).isEqualTo(17L);
         assertThat(result.payload()).containsEntry("signal_type", "keyword_trend_signal");
         assertThat(result.payload()).containsEntry("trend_direction", "rising");
         assertThat(result.payload()).containsEntry("attributed_funding_count", 2);
+        assertThat(result.payload()).containsEntry("platform_impressions", 220L);
+        assertThat(result.payload()).containsEntry("platform_clicks", 17L);
     }
 
     private static AcquisitionTouchpoint touchpoint(String channel, String keyword, String applicationId) {
@@ -47,6 +53,15 @@ class PersistedSignalServiceTest {
         touchpoint.setKeywordTextSnapshot(keyword);
         touchpoint.setApplicationId(applicationId);
         touchpoint.setTouchTime(OffsetDateTime.parse("2026-04-18T08:00:00Z"));
+        if ("app-1".equals(applicationId)) {
+            touchpoint.setPlatformSpend(new BigDecimal("10.50"));
+            touchpoint.setPlatformImpressions(100L);
+            touchpoint.setPlatformClicks(5L);
+        } else {
+            touchpoint.setPlatformSpend(new BigDecimal("13.50"));
+            touchpoint.setPlatformImpressions(120L);
+            touchpoint.setPlatformClicks(12L);
+        }
         return touchpoint;
     }
 
