@@ -15,14 +15,14 @@ export type RecommendationResponse = {
   meta: {
     page: number;
     size: number;
-    total: number;
+    totalItems: number;
     totalPages: number;
     sortBy: string;
     sortDirection: string;
-    status?: string;
-    channel?: string;
-    actionType?: string;
-    keyword?: string;
+    status: string | null;
+    channel: string | null;
+    actionType: string | null;
+    keyword: string | null;
   };
 };
 
