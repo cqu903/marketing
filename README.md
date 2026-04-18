@@ -59,6 +59,8 @@ Expected defaults:
    ```bash
    curl -s http://localhost:8080/health
    curl -s http://localhost:8080/recommendations
+   curl -s http://localhost:8080/anomalies
+   curl -s http://localhost:8080/reports/summary
    ```
 
 If your local MySQL credentials differ, update both `ACQUISITION_DATABASE_*` and `flyway.*` keys in `.env`.
@@ -68,7 +70,32 @@ If your local MySQL credentials differ, update both `ACQUISITION_DATABASE_*` and
 - Scheduling is enabled in `AcquisitionDecisionApplication` via `@EnableScheduling`.
 - Job cron expressions are configurable in `application.yml`:
   - `acquisition.ingestion.cron`
+  - `acquisition.funnel.cron`
+  - `acquisition.attribution.cron`
   - `acquisition.signals.cron`
   - `acquisition.recommendations.cron`
+  - `acquisition.alerts.cron`
 - Scheduler thread pool settings are under `spring.task.scheduling`.
-- On startup, the application bootstrap runner seeds recommendations once if none exist.
+- On startup, the application bootstrap runner seeds sample keywords/touchpoints, ingests default funnel data, then runs attribution, signals, recommendations, and anomaly detection if the related stores are empty.
+
+## Seed and review workflow
+
+- Sample seed data is created automatically when keyword and touchpoint stores are empty.
+- Recommendation review endpoints:
+  - `GET /recommendations?channel=google&actionType=raise_bid&keyword=loan`
+  - `POST /recommendations/{recommendationId}/feedback`
+  - `GET /recommendations/{recommendationId}/feedback`
+- Anomaly review endpoints:
+  - `GET /anomalies`
+  - `GET /anomalies?status=open&severity=high&alertType=cpa_spike`
+- Summary report endpoint:
+  - `GET /reports/summary`
+
+## Connector notes
+
+- Each external connector can now read rows from an HTTP endpoint if configured:
+  - `ACQUISITION_GOOGLE_ADS_ROWS_URL`
+  - `ACQUISITION_META_ADS_ROWS_URL`
+  - `ACQUISITION_APPLE_SEARCH_ADS_ROWS_URL`
+  - `ACQUISITION_GOOGLE_PLAY_ROWS_URL`
+- When these values are unset, the connectors return an empty row set so local development can still run end to end with sample seed data.

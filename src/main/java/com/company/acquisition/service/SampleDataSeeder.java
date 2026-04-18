@@ -1,0 +1,66 @@
+package com.company.acquisition.service;
+
+import com.company.acquisition.domain.acquisition.AcquisitionTouchpoint;
+import com.company.acquisition.domain.signals.KeywordMaster;
+import com.company.acquisition.repository.AcquisitionTouchpointRepository;
+import com.company.acquisition.repository.KeywordMasterRepository;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class SampleDataSeeder {
+
+    private final AcquisitionTouchpointRepository touchpointRepository;
+    private final KeywordMasterRepository keywordMasterRepository;
+
+    public SampleDataSeeder(
+            AcquisitionTouchpointRepository touchpointRepository,
+            KeywordMasterRepository keywordMasterRepository
+    ) {
+        this.touchpointRepository = touchpointRepository;
+        this.keywordMasterRepository = keywordMasterRepository;
+    }
+
+    public void seedIfEmpty() {
+        if (keywordMasterRepository.count() == 0) {
+            keywordMasterRepository.saveAll(List.of(
+                    keyword("loan app", "loan app", "google", "generic"),
+                    keyword("brand term", "brand term", "apple_search_ads", "brand")
+            ));
+        }
+
+        if (touchpointRepository.count() == 0) {
+            touchpointRepository.saveAll(List.of(
+                    touchpoint("google", "loan app", "user-1", "app-1"),
+                    touchpoint("apple_search_ads", "brand term", "user-2", "app-2")
+            ));
+        }
+    }
+
+    private KeywordMaster keyword(String keywordId, String keywordText, String channel, String intentCategory) {
+        KeywordMaster keywordMaster = new KeywordMaster();
+        keywordMaster.setKeywordId(keywordId);
+        keywordMaster.setKeywordText(keywordText);
+        keywordMaster.setChannel(channel);
+        keywordMaster.setIntentCategory(intentCategory);
+        keywordMaster.setActive(true);
+        keywordMaster.setFirstSeenAt(OffsetDateTime.now().minusDays(1));
+        keywordMaster.setLastSeenAt(OffsetDateTime.now());
+        return keywordMaster;
+    }
+
+    private AcquisitionTouchpoint touchpoint(String channel, String keyword, String userId, String applicationId) {
+        AcquisitionTouchpoint touchpoint = new AcquisitionTouchpoint();
+        touchpoint.setChannel(channel);
+        touchpoint.setCampaignId(channel + "-campaign");
+        touchpoint.setAdGroupId(channel + "-ad-group");
+        touchpoint.setKeywordId(keyword);
+        touchpoint.setKeywordTextSnapshot(keyword);
+        touchpoint.setUserId(userId);
+        touchpoint.setApplicationId(applicationId);
+        touchpoint.setTouchTime(OffsetDateTime.now().minusHours(2));
+        touchpoint.setRawPayloadJson("{\"seeded\":true}");
+        return touchpoint;
+    }
+}
