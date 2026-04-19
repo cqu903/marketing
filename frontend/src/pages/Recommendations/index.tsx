@@ -28,6 +28,13 @@ const DEFAULT_QUERY: Required<Pick<RecommendationQueryParams, 'sortBy' | 'sortDi
   sortDirection: 'desc',
 };
 
+const STATUS_TAG_COLORS: Record<string, string> = {
+  generated: 'processing',
+  accepted: 'success',
+  rejected: 'error',
+  implemented: 'default',
+};
+
 const getInitialFilters = (): TableFilters => {
   const searchParams = new URLSearchParams(window.location.search);
   return {
@@ -58,6 +65,8 @@ const resolveSort = (
 
 const RecommendationsPage = () => {
   const actionRef = useRef<ActionType>();
+  const latestFeedbackRequestRef = useRef(0);
+  const activeRecommendationIdRef = useRef<string | null>(null);
   const initialFilters = useMemo(() => getInitialFilters(), []);
   const [reviewTarget, setReviewTarget] = useState<RecommendationItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -65,22 +74,44 @@ const RecommendationsPage = () => {
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [feedbackItems, setFeedbackItems] = useState<RecommendationFeedbackItem[]>([]);
 
-  const loadFeedbackHistory = async (recommendationId: string) => {
+  const loadFeedbackHistory = async (
+    recommendationId: string,
+    options: { showError: boolean } = { showError: true },
+  ) => {
+    const requestId = latestFeedbackRequestRef.current + 1;
+    latestFeedbackRequestRef.current = requestId;
     setFeedbackLoading(true);
     try {
       const response = await fetchRecommendationFeedback(recommendationId);
+      if (
+        requestId !== latestFeedbackRequestRef.current ||
+        activeRecommendationIdRef.current !== recommendationId
+      ) {
+        return;
+      }
       setFeedbackItems(response.items);
     } catch (error) {
-      message.error('Failed to load recommendation feedback');
+      if (options.showError) {
+        message.error('Failed to load recommendation feedback');
+      }
+      throw error;
     } finally {
-      setFeedbackLoading(false);
+      if (requestId === latestFeedbackRequestRef.current) {
+        setFeedbackLoading(false);
+      }
     }
   };
 
   const handleReview = async (item: RecommendationItem) => {
+    activeRecommendationIdRef.current = item.recommendationId;
     setReviewTarget(item);
     setDrawerOpen(true);
-    await loadFeedbackHistory(item.recommendationId);
+    setFeedbackItems([]);
+    try {
+      await loadFeedbackHistory(item.recommendationId);
+    } catch (error) {
+      setFeedbackItems([]);
+    }
   };
 
   const handleSubmitFeedback = async (payload: RecommendationFeedbackPayload) => {
@@ -88,14 +119,16 @@ const RecommendationsPage = () => {
       return;
     }
 
+    const recommendationId = reviewTarget.recommendationId;
     setFeedbackSubmitting(true);
     try {
-      await submitRecommendationFeedback(reviewTarget.recommendationId, payload);
-      message.success('Feedback submitted');
-      await loadFeedbackHistory(reviewTarget.recommendationId);
+      await submitRecommendationFeedback(recommendationId, payload);
+      await loadFeedbackHistory(recommendationId, { showError: false });
       actionRef.current?.reload();
+      message.success('Feedback submitted');
     } catch (error) {
       message.error('Failed to submit recommendation feedback');
+      throw error;
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -136,7 +169,9 @@ const RecommendationsPage = () => {
         rejected: { text: 'Rejected', status: 'Error' },
         implemented: { text: 'Implemented', status: 'Default' },
       },
-      render: (_, record) => <Tag color="processing">{record.status}</Tag>,
+      render: (_, record) => (
+        <Tag color={STATUS_TAG_COLORS[record.status] ?? 'default'}>{record.status}</Tag>
+      ),
     },
     {
       title: 'Action type',
@@ -209,6 +244,9 @@ const RecommendationsPage = () => {
         feedbackLoading={feedbackLoading}
         feedbackSubmitting={feedbackSubmitting}
         onClose={() => {
+          latestFeedbackRequestRef.current += 1;
+          activeRecommendationIdRef.current = null;
+          setFeedbackLoading(false);
           setDrawerOpen(false);
           setReviewTarget(null);
           setFeedbackItems([]);

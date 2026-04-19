@@ -16,14 +16,18 @@ const FeedbackForm = ({ submitting, onSubmit }: FeedbackFormProps) => {
   const [form] = Form.useForm<FeedbackFormValues>();
 
   const handleFinish = async (values: FeedbackFormValues) => {
-    await onSubmit({
-      decision: values.decision,
-      reviewer: values.reviewer?.trim(),
-      feedback: {
-        notes: values.notes?.trim() ?? '',
-      },
-    });
-    form.resetFields(['decision', 'reviewer', 'notes']);
+    try {
+      await onSubmit({
+        decision: values.decision,
+        reviewer: values.reviewer?.trim(),
+        feedback: {
+          notes: values.notes?.trim() ?? '',
+        },
+      });
+      form.resetFields(['decision', 'reviewer', 'notes']);
+    } catch {
+      // Keep the user input intact so the reviewer can retry submission.
+    }
   };
 
   return (
