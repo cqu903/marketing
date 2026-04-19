@@ -1,11 +1,203 @@
+import {
+  Alert,
+  Button,
+  Col,
+  List,
+  Row,
+  Space,
+  Statistic,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { history } from '@umijs/max';
 import { PageContainer, ProCard } from '@ant-design/pro-components';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchAnomalies } from '../../services/anomalies';
+import { fetchRecommendations } from '../../services/recommendations';
+import { fetchSummary } from '../../services/reports';
+import type { AnomalyItem } from '../../types/anomalies';
+import type { SummaryMetrics } from '../../types/reports';
+import type { RecommendationItem } from '../../types/recommendations';
 
-const OverviewPage = () => (
-  <PageContainer>
-    <ProCard title={<h2>12 recommendations require review today</h2>}>
-      Frontend shell bootstrapped.
-    </ProCard>
-  </PageContainer>
-);
+const RECOMMENDATION_QUERY =
+  '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=pending';
+const ANOMALY_QUERY = '?status=open&page=0&size=5&sortBy=detectedAt&sortDirection=desc';
+
+const OverviewPage = () => {
+  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<SummaryMetrics | null>(null);
+  const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadOverview = async () => {
+      setLoading(true);
+      try {
+        const [summaryData, recommendationData, anomalyData] = await Promise.all([
+          fetchSummary(),
+          fetchRecommendations(RECOMMENDATION_QUERY),
+          fetchAnomalies(ANOMALY_QUERY),
+        ]);
+
+        if (!active) {
+          return;
+        }
+
+        setSummary(summaryData);
+        setRecommendations(recommendationData.items);
+        setAnomalies(anomalyData.items);
+      } catch (error) {
+        if (active) {
+          message.error('Failed to load overview data');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadOverview();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const highConfidenceCount = useMemo(
+    () => recommendations.filter((item) => item.confidenceScore >= 0.85).length,
+    [recommendations],
+  );
+  const highRiskCount = useMemo(
+    () => recommendations.filter((item) => item.riskNote.trim().length > 0).length,
+    [recommendations],
+  );
+  const severeAnomalyCount = useMemo(
+    () => anomalies.filter((item) => item.severity === 'severe').length,
+    [anomalies],
+  );
+
+  const metrics = {
+    recommendations: summary?.recommendations ?? 0,
+    openAnomalies: summary?.openAnomalies ?? anomalies.length,
+    recentJobRuns: summary?.recentJobRuns ?? 0,
+    highConfidence: highConfidenceCount,
+  };
+
+  return (
+    <PageContainer title={false}>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <ProCard
+          title={<Typography.Title level={2}>{metrics.recommendations} recommendations ready for review</Typography.Title>}
+          loading={loading}
+          extra={
+            <Space wrap>
+              <Button
+                type="primary"
+                onClick={() => history.push('/recommendations?status=pending')}
+              >
+                View high-priority recommendations
+              </Button>
+              <Button onClick={() => history.push('/anomalies?status=open')}>Review open anomalies</Button>
+            </Space>
+          }
+        >
+          <Space wrap size={[8, 8]}>
+            <Tag color="blue">High confidence: {highConfidenceCount}</Tag>
+            <Tag color="volcano">High risk: {highRiskCount}</Tag>
+            <Tag color="gold">Open anomalies: {metrics.openAnomalies}</Tag>
+          </Space>
+        </ProCard>
+
+        <Row gutter={[16, 16]}>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard>
+              <Statistic title="Recommendations" value={metrics.recommendations} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard>
+              <Statistic title="Open anomalies" value={metrics.openAnomalies} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard>
+              <Statistic title="High confidence" value={metrics.highConfidence} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard>
+              <Statistic title="Recent job runs" value={metrics.recentJobRuns} />
+            </ProCard>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 16]}>
+          <Col xs={24} lg={14}>
+            <ProCard
+              title="Recommendation queue preview"
+              extra={
+                <Space wrap>
+                  <Button size="small" onClick={() => history.push('/recommendations?status=pending')}>
+                    Pending
+                  </Button>
+                  <Button size="small" onClick={() => history.push('/recommendations?minConfidence=0.85')}>
+                    High confidence
+                  </Button>
+                  <Button size="small" onClick={() => history.push('/recommendations?risk=high')}>
+                    High risk
+                  </Button>
+                </Space>
+              }
+            >
+              <List
+                dataSource={recommendations}
+                locale={{ emptyText: loading ? 'Loading recommendations...' : 'No recommendations' }}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      title={`${item.keyword} · ${item.actionType}`}
+                      description={
+                        <Space size={[8, 8]} wrap>
+                          <Tag>{item.channel}</Tag>
+                          <Tag color={item.confidenceScore >= 0.85 ? 'green' : 'default'}>
+                            Confidence {(item.confidenceScore * 100).toFixed(0)}%
+                          </Tag>
+                          <span>{item.riskNote}</span>
+                        </Space>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            </ProCard>
+          </Col>
+
+          <Col xs={24} lg={10}>
+            <ProCard title="Anomaly summary">
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <Alert
+                  type={severeAnomalyCount > 0 ? 'error' : 'success'}
+                  showIcon
+                  message={`${severeAnomalyCount} severe anomalies`}
+                  description={`${metrics.openAnomalies} open anomalies need follow-up`}
+                />
+                <List
+                  size="small"
+                  dataSource={anomalies}
+                  locale={{ emptyText: loading ? 'Loading anomalies...' : 'No open anomalies' }}
+                  renderItem={(item) => <List.Item>{item.summary}</List.Item>}
+                />
+              </Space>
+            </ProCard>
+          </Col>
+        </Row>
+      </Space>
+    </PageContainer>
+  );
+};
 
 export default OverviewPage;
