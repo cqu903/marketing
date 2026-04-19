@@ -1,0 +1,112 @@
+import { Alert, Descriptions, Drawer, Empty, List, Space, Spin, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
+import FeedbackForm from '../FeedbackForm';
+import type {
+  RecommendationFeedbackItem,
+  RecommendationFeedbackPayload,
+  RecommendationItem,
+} from '../../types/recommendations';
+
+type RecommendationDrawerProps = {
+  open: boolean;
+  recommendation: RecommendationItem | null;
+  feedbackItems: RecommendationFeedbackItem[];
+  feedbackLoading: boolean;
+  feedbackSubmitting: boolean;
+  onClose: () => void;
+  onSubmitFeedback: (payload: RecommendationFeedbackPayload) => Promise<void>;
+};
+
+const renderFeedbackNotes = (item: RecommendationFeedbackItem) => {
+  const notes = item.feedback?.notes;
+  if (typeof notes !== 'string' || !notes.trim()) {
+    return 'No notes provided';
+  }
+  return notes;
+};
+
+const RecommendationDrawer = ({
+  open,
+  recommendation,
+  feedbackItems,
+  feedbackLoading,
+  feedbackSubmitting,
+  onClose,
+  onSubmitFeedback,
+}: RecommendationDrawerProps) => {
+  return (
+    <Drawer
+      title={recommendation ? `Review recommendation ${recommendation.recommendationId}` : 'Review recommendation'}
+      width={560}
+      open={open}
+      onClose={onClose}
+      destroyOnClose
+    >
+      {recommendation ? (
+        <Space direction="vertical" size={20} style={{ width: '100%' }}>
+          <Descriptions column={1} size="small" bordered>
+            <Descriptions.Item label="Keyword">{recommendation.keyword}</Descriptions.Item>
+            <Descriptions.Item label="Status">
+              <Tag color="processing">{recommendation.status}</Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label="Action type">{recommendation.actionType}</Descriptions.Item>
+            <Descriptions.Item label="Confidence score">
+              {(recommendation.confidenceScore * 100).toFixed(0)}%
+            </Descriptions.Item>
+            <Descriptions.Item label="Risk note">
+              {recommendation.riskNote || 'No risk note'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Reason codes">
+              {recommendation.reasonCodes.length
+                ? recommendation.reasonCodes.join(', ')
+                : 'No reason codes'}
+            </Descriptions.Item>
+          </Descriptions>
+
+          <section>
+            <Typography.Title level={5}>Feedback history</Typography.Title>
+            {feedbackLoading ? (
+              <Spin />
+            ) : feedbackItems.length ? (
+              <List
+                dataSource={feedbackItems}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      title={`${item.decision} by ${item.reviewer}`}
+                      description={
+                        <Space direction="vertical" size={4}>
+                          <Typography.Text type="secondary">
+                            {dayjs(item.reviewedAt).format('YYYY-MM-DD HH:mm')}
+                          </Typography.Text>
+                          <Typography.Text>{renderFeedbackNotes(item)}</Typography.Text>
+                        </Space>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            ) : (
+              <Empty description="No feedback yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            )}
+          </section>
+
+          <section>
+            <Typography.Title level={5}>Submit feedback</Typography.Title>
+            <Alert
+              type="info"
+              showIcon
+              message="Record your decision and optional notes for this recommendation."
+            />
+            <FeedbackForm
+              submitting={feedbackSubmitting}
+              onSubmit={onSubmitFeedback}
+            />
+          </section>
+        </Space>
+      ) : null}
+    </Drawer>
+  );
+};
+
+export default RecommendationDrawer;

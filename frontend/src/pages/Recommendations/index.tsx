@@ -1,3 +1,222 @@
-const RecommendationsPage = () => <div>Recommendations</div>;
+import { Button, Tag, message } from 'antd';
+import { PageContainer, ProTable } from '@ant-design/pro-components';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import { useMemo, useRef, useState } from 'react';
+import dayjs from 'dayjs';
+import RecommendationDrawer from '../../components/RecommendationDrawer';
+import {
+  fetchRecommendationFeedback,
+  fetchRecommendations,
+  submitRecommendationFeedback,
+} from '../../services/recommendations';
+import type {
+  RecommendationFeedbackItem,
+  RecommendationFeedbackPayload,
+  RecommendationItem,
+  RecommendationQueryParams,
+} from '../../types/recommendations';
+
+type TableFilters = {
+  status?: string;
+  channel?: string;
+  actionType?: string;
+  keyword?: string;
+};
+
+const DEFAULT_QUERY: Required<Pick<RecommendationQueryParams, 'sortBy' | 'sortDirection'>> = {
+  sortBy: 'recommendationDate',
+  sortDirection: 'desc',
+};
+
+const getInitialFilters = (): TableFilters => {
+  const searchParams = new URLSearchParams(window.location.search);
+  return {
+    status: searchParams.get('status') ?? undefined,
+    channel: searchParams.get('channel') ?? undefined,
+    actionType: searchParams.get('actionType') ?? undefined,
+    keyword: searchParams.get('keyword') ?? undefined,
+  };
+};
+
+const resolveSort = (
+  sorter: Record<string, 'ascend' | 'descend' | null> | undefined,
+): Required<Pick<RecommendationQueryParams, 'sortBy' | 'sortDirection'>> => {
+  if (!sorter) {
+    return DEFAULT_QUERY;
+  }
+
+  const appliedSort = Object.entries(sorter).find(([, order]) => order);
+  if (!appliedSort) {
+    return DEFAULT_QUERY;
+  }
+
+  return {
+    sortBy: appliedSort[0],
+    sortDirection: appliedSort[1] === 'ascend' ? 'asc' : 'desc',
+  };
+};
+
+const RecommendationsPage = () => {
+  const actionRef = useRef<ActionType>();
+  const initialFilters = useMemo(() => getInitialFilters(), []);
+  const [reviewTarget, setReviewTarget] = useState<RecommendationItem | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackItems, setFeedbackItems] = useState<RecommendationFeedbackItem[]>([]);
+
+  const loadFeedbackHistory = async (recommendationId: string) => {
+    setFeedbackLoading(true);
+    try {
+      const response = await fetchRecommendationFeedback(recommendationId);
+      setFeedbackItems(response.items);
+    } catch (error) {
+      message.error('Failed to load recommendation feedback');
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
+
+  const handleReview = async (item: RecommendationItem) => {
+    setReviewTarget(item);
+    setDrawerOpen(true);
+    await loadFeedbackHistory(item.recommendationId);
+  };
+
+  const handleSubmitFeedback = async (payload: RecommendationFeedbackPayload) => {
+    if (!reviewTarget) {
+      return;
+    }
+
+    setFeedbackSubmitting(true);
+    try {
+      await submitRecommendationFeedback(reviewTarget.recommendationId, payload);
+      message.success('Feedback submitted');
+      await loadFeedbackHistory(reviewTarget.recommendationId);
+      actionRef.current?.reload();
+    } catch (error) {
+      message.error('Failed to submit recommendation feedback');
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
+  const columns: ProColumns<RecommendationItem>[] = [
+    {
+      title: 'Recommendation date',
+      dataIndex: 'recommendationDate',
+      sorter: true,
+      width: 180,
+      search: false,
+      render: (_, record) => dayjs(record.recommendationDate).format('YYYY-MM-DD HH:mm'),
+    },
+    {
+      title: 'Keyword',
+      dataIndex: 'keyword',
+      ellipsis: true,
+      copyable: true,
+    },
+    {
+      title: 'Channel',
+      dataIndex: 'channel',
+      valueType: 'select',
+      valueEnum: {
+        google: { text: 'Google' },
+        tiktok: { text: 'TikTok' },
+        meta: { text: 'Meta' },
+      },
+    },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      valueType: 'select',
+      valueEnum: {
+        generated: { text: 'Generated', status: 'Processing' },
+        accepted: { text: 'Accepted', status: 'Success' },
+        rejected: { text: 'Rejected', status: 'Error' },
+        implemented: { text: 'Implemented', status: 'Default' },
+      },
+      render: (_, record) => <Tag color="processing">{record.status}</Tag>,
+    },
+    {
+      title: 'Action type',
+      dataIndex: 'actionType',
+      valueType: 'select',
+      valueEnum: {
+        raise_bid: { text: 'Raise bid' },
+        lower_bid: { text: 'Lower bid' },
+        pause_keyword: { text: 'Pause keyword' },
+      },
+    },
+    {
+      title: 'Confidence',
+      dataIndex: 'confidenceScore',
+      search: false,
+      render: (_, record) => `${(record.confidenceScore * 100).toFixed(0)}%`,
+    },
+    {
+      title: 'Actions',
+      valueType: 'option',
+      key: 'actions',
+      width: 120,
+      render: (_, record) => [
+        <Button key="review" type="link" onClick={() => void handleReview(record)}>
+          Review
+        </Button>,
+      ],
+    },
+  ];
+
+  return (
+    <PageContainer title={false}>
+      <ProTable<RecommendationItem, TableFilters>
+        actionRef={actionRef}
+        rowKey="recommendationId"
+        columns={columns}
+        form={{ initialValues: initialFilters }}
+        pagination={{ defaultPageSize: 20 }}
+        request={async (params, sorter) => {
+          const { sortBy, sortDirection } = resolveSort(
+            sorter as Record<string, 'ascend' | 'descend' | null>,
+          );
+
+          const response = await fetchRecommendations({
+            page: (params.current ?? 1) - 1,
+            size: params.pageSize ?? 20,
+            sortBy,
+            sortDirection,
+            status: params.status ?? null,
+            channel: params.channel ?? null,
+            actionType: params.actionType ?? null,
+            keyword: params.keyword ?? null,
+          });
+
+          return {
+            data: response.items,
+            total: response.meta.totalItems,
+            success: true,
+          };
+        }}
+        toolbar={{
+          title: 'Recommendations review queue',
+        }}
+      />
+
+      <RecommendationDrawer
+        open={drawerOpen}
+        recommendation={reviewTarget}
+        feedbackItems={feedbackItems}
+        feedbackLoading={feedbackLoading}
+        feedbackSubmitting={feedbackSubmitting}
+        onClose={() => {
+          setDrawerOpen(false);
+          setReviewTarget(null);
+          setFeedbackItems([]);
+        }}
+        onSubmitFeedback={handleSubmitFeedback}
+      />
+    </PageContainer>
+  );
+};
 
 export default RecommendationsPage;
