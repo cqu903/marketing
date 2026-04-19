@@ -25,11 +25,18 @@ const STATUS_TAG_COLORS: Record<string, string> = {
 };
 
 const renderFeedbackNotes = (item: RecommendationFeedbackItem) => {
-  const notes = item.feedback?.notes;
-  if (typeof notes !== 'string' || !notes.trim()) {
+  const noteValue = item.feedback?.note;
+  const legacyNotesValue = item.feedback?.notes;
+  const note =
+    typeof noteValue === 'string'
+      ? noteValue
+      : typeof legacyNotesValue === 'string'
+        ? legacyNotesValue
+        : '';
+  if (!note.trim()) {
     return 'No notes provided';
   }
-  return notes;
+  return note;
 };
 
 const RecommendationDrawer = ({
@@ -56,7 +63,7 @@ const RecommendationDrawer = ({
               {recommendation.recommendationId}
             </Descriptions.Item>
             <Descriptions.Item label="Recommendation date">
-              {dayjs(recommendation.recommendationDate).format('YYYY-MM-DD HH:mm')}
+              {dayjs(recommendation.recommendationDate).format('YYYY-MM-DD')}
             </Descriptions.Item>
             <Descriptions.Item label="Channel">{recommendation.channel}</Descriptions.Item>
             <Descriptions.Item label="Keyword">{recommendation.keyword}</Descriptions.Item>

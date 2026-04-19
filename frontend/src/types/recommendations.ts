@@ -54,7 +54,7 @@ export type RecommendationFeedbackPayload = {
   decision: RecommendationDecision;
   reviewer?: string;
   feedback: {
-    notes: string;
+    note: string;
   };
 };
 

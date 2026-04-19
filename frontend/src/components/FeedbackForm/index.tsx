@@ -23,7 +23,7 @@ const FeedbackForm = ({ submitting, onSubmit }: FeedbackFormProps) => {
       decision: values.decision,
       reviewer: values.reviewer?.trim(),
       feedback: {
-        notes: values.notes?.trim() ?? '',
+        note: values.notes?.trim() ?? '',
       },
     });
     if (submitted) {

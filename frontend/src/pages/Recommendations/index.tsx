@@ -164,7 +164,7 @@ const RecommendationsPage = () => {
       sorter: true,
       width: 180,
       search: false,
-      render: (_, record) => dayjs(record.recommendationDate).format('YYYY-MM-DD HH:mm'),
+      render: (_, record) => dayjs(record.recommendationDate).format('YYYY-MM-DD'),
     },
     {
       title: 'Keyword',
@@ -178,8 +178,9 @@ const RecommendationsPage = () => {
       valueType: 'select',
       valueEnum: {
         google: { text: 'Google' },
-        tiktok: { text: 'TikTok' },
         meta: { text: 'Meta' },
+        apple_search_ads: { text: 'Apple Search Ads' },
+        google_play: { text: 'Google Play' },
       },
     },
     {

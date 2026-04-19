@@ -13,3 +13,12 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: () => false,
   }),
 });
+
+const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+Object.defineProperty(window, 'getComputedStyle', {
+  writable: true,
+  value: (element: Element, pseudoElt?: string) => {
+    void pseudoElt;
+    return nativeGetComputedStyle(element);
+  },
+});

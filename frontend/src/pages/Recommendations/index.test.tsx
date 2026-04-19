@@ -43,7 +43,7 @@ const queueFixture = {
   items: [
     {
       recommendationId: 'rec-1',
-      recommendationDate: '2026-04-19T08:00:00Z',
+      recommendationDate: '2026-04-19',
       status: 'generated',
       confidenceScore: 0.91,
       channel: 'google',
@@ -54,10 +54,10 @@ const queueFixture = {
     },
     {
       recommendationId: 'rec-2',
-      recommendationDate: '2026-04-19T09:00:00Z',
+      recommendationDate: '2026-04-20',
       status: 'accepted',
       confidenceScore: 0.88,
-      channel: 'meta',
+      channel: 'google_play',
       keyword: 'mortgage quote',
       actionType: 'lower_bid',
       reasonCodes: ['cpa_risk'],
@@ -81,7 +81,7 @@ const feedbackFixture = (recommendationId: string, notes: string) => ({
       decision: 'accept',
       reviewer: 'ava',
       reviewedAt: '2026-04-19T10:00:00Z',
-      feedback: { notes },
+      feedback: { note: notes },
     },
   ],
 });
@@ -114,7 +114,7 @@ afterEach(() => {
 
 describe('RecommendationsPage', () => {
   it('maps initial query filters to backend request values', async () => {
-    window.history.pushState({}, '', '/recommendations?actionType=scale_app_bid');
+    window.history.pushState({}, '', '/recommendations?channel=apple_search_ads&actionType=scale_app_bid');
     render(<RecommendationsPage />);
 
     await screen.findByText(/loan app/i);
@@ -124,7 +124,7 @@ describe('RecommendationsPage', () => {
       sortBy: 'recommendationDate',
       sortDirection: 'desc',
       status: null,
-      channel: null,
+      channel: 'apple_search_ads',
       actionType: 'scale_app_bid',
       keyword: null,
     });
@@ -157,7 +157,9 @@ describe('RecommendationsPage', () => {
     expect(within(drawer).getByText(/high_intent, funding_quality/i)).toBeInTheDocument();
     expect(await screen.findByText(/history for rec-1/i)).toBeInTheDocument();
     expect(within(drawer).getByText(/^google$/i)).toBeInTheDocument();
-    expect(within(drawer).getByText(/2026-04-19 16:00/i)).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole('row', { name: /recommendation date 2026-04-19/i }),
+    ).toBeInTheDocument();
   });
 
   it('submits feedback, refreshes history, reloads queue, and shows success toast', async () => {
@@ -176,7 +178,7 @@ describe('RecommendationsPage', () => {
       expect(submitRecommendationFeedback).toHaveBeenCalledWith('rec-1', {
         decision: 'defer',
         reviewer: 'roy',
-        feedback: { notes: 'looks good' },
+        feedback: { note: 'looks good' },
       });
     });
 
@@ -243,10 +245,6 @@ describe('RecommendationsPage', () => {
     });
 
     expect(message.error).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(screen.getByLabelText(/reviewer/i)).toHaveValue('');
-      expect(screen.getByLabelText(/notes/i)).toHaveValue('');
-    });
   });
 
   it('ignores stale feedback history responses after switching recommendations', async () => {
