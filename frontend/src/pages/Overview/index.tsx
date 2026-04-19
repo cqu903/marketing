@@ -27,7 +27,7 @@ type HistoryLike = {
 const { history } = umiMax as unknown as { history: HistoryLike };
 
 const RECOMMENDATION_QUERY =
-  '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=pending';
+  '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=generated';
 const ANOMALY_QUERY = '?status=open';
 const ANOMALY_PREVIEW_LIMIT = 5;
 
@@ -84,10 +84,8 @@ const OverviewPage = () => {
     () => recommendations.filter((item) => item.riskNote.trim().length > 0).length,
     [recommendations],
   );
-  const severeAnomalyCount = useMemo(
-    () =>
-      anomalies.filter((item) => item.severity.trim().toLowerCase() === 'severe')
-        .length,
+  const highSeverityAnomalyCount = useMemo(
+    () => anomalies.filter((item) => item.severity.trim().toLowerCase() === 'high').length,
     [anomalies],
   );
   const anomalyPreviewItems = useMemo(
@@ -131,11 +129,13 @@ const OverviewPage = () => {
             <Space wrap>
               <Button
                 type="primary"
-                onClick={() => history.push('/recommendations?status=pending')}
+                onClick={() => history.push('/recommendations?status=generated')}
               >
                 View high-priority recommendations
               </Button>
-              <Button onClick={() => history.push('/anomalies?status=open')}>Review open anomalies</Button>
+              <Button onClick={() => history.push('/recommendations')}>
+                View all recommendations
+              </Button>
             </Space>
           }
         >
@@ -178,17 +178,17 @@ const OverviewPage = () => {
               title="Recommendation queue preview"
               extra={
                 <Space wrap>
-                  <Button size="small" onClick={() => history.push('/recommendations?status=pending')}>
-                    Pending
+                  <Button size="small" onClick={() => history.push('/recommendations?status=generated')}>
+                    Generated
                   </Button>
                   <Button size="small" onClick={() => history.push('/recommendations?channel=google')}>
                     Google
                   </Button>
                   <Button
                     size="small"
-                    onClick={() => history.push('/recommendations?actionType=increase_bid')}
+                    onClick={() => history.push('/recommendations?actionType=raise_bid')}
                   >
-                    Increase bid
+                    Raise bid
                   </Button>
                 </Space>
               }
@@ -231,9 +231,9 @@ const OverviewPage = () => {
             <ProCard title="Anomaly summary">
               <Space direction="vertical" size={12} style={{ width: '100%' }}>
                 <Alert
-                  type={severeAnomalyCount > 0 ? 'error' : 'success'}
+                  type={highSeverityAnomalyCount > 0 ? 'error' : 'success'}
                   showIcon
-                  message={`${severeAnomalyCount} severe anomalies`}
+                  message={`${highSeverityAnomalyCount} high-severity anomalies`}
                   description={`${metrics.openAnomalies} open anomalies need follow-up`}
                 />
                 <List

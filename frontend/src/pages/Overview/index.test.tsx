@@ -61,11 +61,11 @@ const recommendationFixture = {
     {
       recommendationId: 'rec-1',
       recommendationDate: '2026-04-19T08:00:00Z',
-      status: 'pending',
+      status: 'generated',
       confidenceScore: 0.91,
       channel: 'google',
       keyword: 'loan app',
-      actionType: 'increase_bid',
+      actionType: 'raise_bid',
       reasonCodes: ['high_intent'],
       riskNote: 'Watch CPA ceiling',
     },
@@ -85,7 +85,7 @@ const anomalyFixture = {
     {
       id: 1,
       alertType: 'cpa_spike',
-      severity: 'SeVeRe',
+      severity: 'HIGH',
       status: 'open',
       channel: 'google',
       keywordId: 'kw-1',
@@ -117,33 +117,44 @@ describe('OverviewPage', () => {
       await screen.findByText(/28 total recommendations tracked/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/high confidence in preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 severe anomalies/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 high-severity anomalies/i)).toBeInTheDocument();
 
     const heroCta = screen.getByRole('button', {
       name: /view high-priority recommendations/i,
     });
-    const quickFilter = screen.getByRole('button', { name: /^google$/i });
+    const allRecommendationsCta = screen.getByRole('button', {
+      name: /view all recommendations/i,
+    });
+    const statusQuickFilter = screen.getByRole('button', { name: /^generated$/i });
+    const actionTypeQuickFilter = screen.getByRole('button', { name: /^raise bid$/i });
     const rowAction = screen.getByRole('button', {
       name: /review recommendation/i,
     });
 
-    expect(screen.getByText(/status pending/i)).toBeInTheDocument();
+    expect(screen.getByText(/status generated/i)).toBeInTheDocument();
 
     await user.click(heroCta);
-    await user.click(quickFilter);
+    await user.click(allRecommendationsCta);
+    await user.click(statusQuickFilter);
+    await user.click(actionTypeQuickFilter);
     await user.click(rowAction);
 
     expect(historyPushMock).toHaveBeenNthCalledWith(
       1,
-      '/recommendations?status=pending',
+      '/recommendations?status=generated',
     );
-    expect(historyPushMock).toHaveBeenNthCalledWith(
-      2,
-      '/recommendations?channel=google',
-    );
+    expect(historyPushMock).toHaveBeenNthCalledWith(2, '/recommendations');
     expect(historyPushMock).toHaveBeenNthCalledWith(
       3,
-      '/recommendations?status=pending&keyword=loan%20app',
+      '/recommendations?status=generated',
+    );
+    expect(historyPushMock).toHaveBeenNthCalledWith(
+      4,
+      '/recommendations?actionType=raise_bid',
+    );
+    expect(historyPushMock).toHaveBeenNthCalledWith(
+      5,
+      '/recommendations?status=generated&keyword=loan%20app',
     );
   });
 
