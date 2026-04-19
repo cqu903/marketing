@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { history } from '@umijs/max';
 import OverviewPage from './index';
 
 vi.mock('@umijs/max', () => ({
@@ -68,14 +69,16 @@ describe('OverviewPage', () => {
   it('renders hero metrics and quick navigation actions', async () => {
     render(<OverviewPage />);
 
-    await userEvent.setup();
+    const user = userEvent.setup();
 
     expect(await screen.findByText(/28 recommendations/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: /view high-priority recommendations/i,
-      }),
-    ).toBeInTheDocument();
+    const heroCta = screen.getByRole('button', {
+      name: /view high-priority recommendations/i,
+    });
+    expect(heroCta).toBeInTheDocument();
     expect(screen.getByText(/CPA jumped 40%/i)).toBeInTheDocument();
+
+    await user.click(heroCta);
+    expect(history.push).toHaveBeenCalledWith('/recommendations?status=pending');
   });
 });
