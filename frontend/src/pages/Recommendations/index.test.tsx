@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +10,14 @@ const {
   submitRecommendationFeedback,
   messageSuccessMock,
   messageErrorMock,
+  messageWarningMock,
 } = vi.hoisted(() => ({
   fetchRecommendations: vi.fn(),
   fetchRecommendationFeedback: vi.fn(),
   submitRecommendationFeedback: vi.fn(),
   messageSuccessMock: vi.fn(),
   messageErrorMock: vi.fn(),
+  messageWarningMock: vi.fn(),
 }));
 
 vi.mock('antd', async () => {
@@ -26,6 +28,7 @@ vi.mock('antd', async () => {
       ...actual.message,
       success: messageSuccessMock,
       error: messageErrorMock,
+      warning: messageWarningMock,
     },
   };
 });
@@ -85,10 +88,12 @@ const feedbackFixture = (recommendationId: string, notes: string) => ({
 
 const createDeferred = <T,>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
     resolve = resolvePromise;
+    reject = rejectPromise;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 };
 
 beforeEach(() => {
@@ -108,6 +113,24 @@ afterEach(() => {
 });
 
 describe('RecommendationsPage', () => {
+  it('maps initial query filters to backend request values', async () => {
+    window.history.pushState({}, '', '/recommendations?actionType=scale_app_bid');
+    render(<RecommendationsPage />);
+
+    await screen.findByText(/loan app/i);
+    expect(fetchRecommendations).toHaveBeenCalledWith({
+      page: 0,
+      size: 20,
+      sortBy: 'recommendationDate',
+      sortDirection: 'desc',
+      status: null,
+      channel: null,
+      actionType: 'scale_app_bid',
+      keyword: null,
+    });
+    window.history.pushState({}, '', '/recommendations');
+  });
+
   it('maps queue request params and loads feedback history on drawer open', async () => {
     const user = userEvent.setup();
     render(<RecommendationsPage />);
@@ -129,7 +152,12 @@ describe('RecommendationsPage', () => {
     await waitFor(() => {
       expect(fetchRecommendationFeedback).toHaveBeenCalledWith('rec-1');
     });
+    const drawer = screen.getByRole('dialog', { name: /review recommendation rec-1/i });
+    expect(within(drawer).getByText(/watch cpa ceiling/i)).toBeInTheDocument();
+    expect(within(drawer).getByText(/high_intent, funding_quality/i)).toBeInTheDocument();
     expect(await screen.findByText(/history for rec-1/i)).toBeInTheDocument();
+    expect(within(drawer).getByText(/^google$/i)).toBeInTheDocument();
+    expect(within(drawer).getByText(/2026-04-19 16:00/i)).toBeInTheDocument();
   });
 
   it('submits feedback, refreshes history, reloads queue, and shows success toast', async () => {
@@ -139,14 +167,14 @@ describe('RecommendationsPage', () => {
     await user.click((await screen.findAllByRole('button', { name: /review/i }))[0]);
     await screen.findByText(/history for rec-1/i);
 
-    await user.click(screen.getByRole('radio', { name: /accept/i }));
+    await user.click(screen.getByRole('radio', { name: /defer/i }));
     await user.type(screen.getByLabelText(/reviewer/i), 'roy');
     await user.type(screen.getByLabelText(/notes/i), 'looks good');
     await user.click(screen.getByRole('button', { name: /submit feedback/i }));
 
     await waitFor(() => {
       expect(submitRecommendationFeedback).toHaveBeenCalledWith('rec-1', {
-        decision: 'accept',
+        decision: 'defer',
         reviewer: 'roy',
         feedback: { notes: 'looks good' },
       });
@@ -205,13 +233,20 @@ describe('RecommendationsPage', () => {
 
     await waitFor(() => {
       expect(submitRecommendationFeedback).toHaveBeenCalledTimes(1);
-      expect(message.error).toHaveBeenCalledWith('Failed to submit recommendation feedback');
-      expect(messageErrorMock).toHaveBeenCalledWith('Failed to submit recommendation feedback');
+      expect(message.success).toHaveBeenCalledWith('Feedback submitted');
+      expect(message.warning).toHaveBeenCalledWith(
+        'Feedback saved, but latest feedback history could not be refreshed',
+      );
+      expect(messageWarningMock).toHaveBeenCalledWith(
+        'Feedback saved, but latest feedback history could not be refreshed',
+      );
     });
 
-    expect(message.success).not.toHaveBeenCalled();
-    expect(reviewerInput).toHaveValue('roy');
-    expect(notesInput).toHaveValue('persist on reload error');
+    expect(message.error).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/reviewer/i)).toHaveValue('');
+      expect(screen.getByLabelText(/notes/i)).toHaveValue('');
+    });
   });
 
   it('ignores stale feedback history responses after switching recommendations', async () => {
@@ -229,7 +264,7 @@ describe('RecommendationsPage', () => {
 
     const reviewButtons = await screen.findAllByRole('button', { name: /review/i });
     await user.click(reviewButtons[0]);
-    await user.click(screen.getByLabelText(/^close$/i));
+    await user.click(screen.getByRole('button', { name: /close|关闭/i }));
     await user.click(reviewButtons[1]);
 
     await waitFor(() => {
@@ -244,5 +279,33 @@ describe('RecommendationsPage', () => {
     await waitFor(() => {
       expect(screen.queryByText(/stale rec-1 history/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('ignores stale rejected history requests after switching recommendations', async () => {
+    const user = userEvent.setup();
+    const rec1Deferred = createDeferred<ReturnType<typeof feedbackFixture>>();
+
+    fetchRecommendationFeedback.mockImplementation((recommendationId: string) => {
+      if (recommendationId === 'rec-1') {
+        return rec1Deferred.promise;
+      }
+      return Promise.resolve(feedbackFixture('rec-2', 'active rec-2 history'));
+    });
+
+    render(<RecommendationsPage />);
+
+    const reviewButtons = await screen.findAllByRole('button', { name: /review/i });
+    await user.click(reviewButtons[0]);
+    await user.click(screen.getByLabelText(/^close$/i));
+    await user.click(reviewButtons[1]);
+
+    expect(await screen.findByText(/active rec-2 history/i)).toBeInTheDocument();
+    rec1Deferred.promise.catch(() => undefined);
+    rec1Deferred.reject(new Error('stale rec-1 failed'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/active rec-2 history/i)).toBeInTheDocument();
+    });
+    expect(message.error).not.toHaveBeenCalledWith('Failed to load recommendation feedback');
   });
 });

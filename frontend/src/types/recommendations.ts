@@ -7,9 +7,13 @@ export type RecommendationStatus =
 
 export type RecommendationActionType =
   | 'raise_bid'
+  | 'scale_app_bid'
+  | 'watch'
   | 'lower_bid'
   | 'pause_keyword'
   | string;
+
+export type RecommendationDecision = 'accept' | 'reject' | 'defer' | string;
 
 export type RecommendationItem = {
   recommendationId: string;
@@ -40,14 +44,14 @@ export type RecommendationResponse = {
 };
 
 export type RecommendationFeedbackItem = {
-  decision: string;
+  decision: RecommendationDecision;
   reviewer: string;
   reviewedAt: string;
   feedback: Record<string, unknown>;
 };
 
 export type RecommendationFeedbackPayload = {
-  decision: string;
+  decision: RecommendationDecision;
   reviewer?: string;
   feedback: {
     notes: string;

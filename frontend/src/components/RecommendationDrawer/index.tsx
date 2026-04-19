@@ -14,7 +14,14 @@ type RecommendationDrawerProps = {
   feedbackLoading: boolean;
   feedbackSubmitting: boolean;
   onClose: () => void;
-  onSubmitFeedback: (payload: RecommendationFeedbackPayload) => Promise<void>;
+  onSubmitFeedback: (payload: RecommendationFeedbackPayload) => Promise<boolean>;
+};
+
+const STATUS_TAG_COLORS: Record<string, string> = {
+  generated: 'processing',
+  accepted: 'success',
+  rejected: 'error',
+  implemented: 'default',
 };
 
 const renderFeedbackNotes = (item: RecommendationFeedbackItem) => {
@@ -45,9 +52,18 @@ const RecommendationDrawer = ({
       {recommendation ? (
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
           <Descriptions column={1} size="small" bordered>
+            <Descriptions.Item label="Recommendation ID">
+              {recommendation.recommendationId}
+            </Descriptions.Item>
+            <Descriptions.Item label="Recommendation date">
+              {dayjs(recommendation.recommendationDate).format('YYYY-MM-DD HH:mm')}
+            </Descriptions.Item>
+            <Descriptions.Item label="Channel">{recommendation.channel}</Descriptions.Item>
             <Descriptions.Item label="Keyword">{recommendation.keyword}</Descriptions.Item>
             <Descriptions.Item label="Status">
-              <Tag color="processing">{recommendation.status}</Tag>
+              <Tag color={STATUS_TAG_COLORS[recommendation.status] ?? 'default'}>
+                {recommendation.status}
+              </Tag>
             </Descriptions.Item>
             <Descriptions.Item label="Action type">{recommendation.actionType}</Descriptions.Item>
             <Descriptions.Item label="Confidence score">

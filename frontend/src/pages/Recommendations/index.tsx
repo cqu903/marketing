@@ -35,6 +35,14 @@ const STATUS_TAG_COLORS: Record<string, string> = {
   implemented: 'default',
 };
 
+const ACTION_TYPE_OPTIONS: Record<string, { text: string }> = {
+  raise_bid: { text: 'Raise bid' },
+  scale_app_bid: { text: 'Scale app bid' },
+  watch: { text: 'Watch' },
+  lower_bid: { text: 'Lower bid' },
+  pause_keyword: { text: 'Pause keyword' },
+};
+
 const getInitialFilters = (): TableFilters => {
   const searchParams = new URLSearchParams(window.location.search);
   return {
@@ -74,6 +82,10 @@ const RecommendationsPage = () => {
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [feedbackItems, setFeedbackItems] = useState<RecommendationFeedbackItem[]>([]);
 
+  const isStaleFeedbackRequest = (requestId: number, recommendationId: string) =>
+    requestId !== latestFeedbackRequestRef.current ||
+    activeRecommendationIdRef.current !== recommendationId;
+
   const loadFeedbackHistory = async (
     recommendationId: string,
     options: { showError: boolean } = { showError: true },
@@ -83,18 +95,19 @@ const RecommendationsPage = () => {
     setFeedbackLoading(true);
     try {
       const response = await fetchRecommendationFeedback(recommendationId);
-      if (
-        requestId !== latestFeedbackRequestRef.current ||
-        activeRecommendationIdRef.current !== recommendationId
-      ) {
-        return;
+      if (isStaleFeedbackRequest(requestId, recommendationId)) {
+        return { ok: false, stale: true };
       }
       setFeedbackItems(response.items);
+      return { ok: true, stale: false };
     } catch (error) {
+      if (isStaleFeedbackRequest(requestId, recommendationId)) {
+        return { ok: false, stale: true };
+      }
       if (options.showError) {
         message.error('Failed to load recommendation feedback');
       }
-      throw error;
+      return { ok: false, stale: false };
     } finally {
       if (requestId === latestFeedbackRequestRef.current) {
         setFeedbackLoading(false);
@@ -107,34 +120,44 @@ const RecommendationsPage = () => {
     setReviewTarget(item);
     setDrawerOpen(true);
     setFeedbackItems([]);
-    try {
-      await loadFeedbackHistory(item.recommendationId);
-    } catch (error) {
+    const result = await loadFeedbackHistory(item.recommendationId);
+    if (!result.ok && !result.stale) {
       setFeedbackItems([]);
     }
   };
 
   const handleSubmitFeedback = async (payload: RecommendationFeedbackPayload) => {
     if (!reviewTarget) {
-      return;
+      return false;
     }
 
     const recommendationId = reviewTarget.recommendationId;
     setFeedbackSubmitting(true);
     try {
       await submitRecommendationFeedback(recommendationId, payload);
-      await loadFeedbackHistory(recommendationId, { showError: false });
-      actionRef.current?.reload();
       message.success('Feedback submitted');
+      const refreshResult = await loadFeedbackHistory(recommendationId, { showError: false });
+      if (!refreshResult.ok && !refreshResult.stale) {
+        message.warning('Feedback saved, but latest feedback history could not be refreshed');
+      }
+      actionRef.current?.reload();
+      return true;
     } catch (error) {
       message.error('Failed to submit recommendation feedback');
-      throw error;
+      return false;
     } finally {
       setFeedbackSubmitting(false);
     }
   };
 
   const columns: ProColumns<RecommendationItem>[] = [
+    {
+      title: 'Recommendation ID',
+      dataIndex: 'recommendationId',
+      width: 180,
+      copyable: true,
+      search: false,
+    },
     {
       title: 'Recommendation date',
       dataIndex: 'recommendationDate',
@@ -177,17 +200,26 @@ const RecommendationsPage = () => {
       title: 'Action type',
       dataIndex: 'actionType',
       valueType: 'select',
-      valueEnum: {
-        raise_bid: { text: 'Raise bid' },
-        lower_bid: { text: 'Lower bid' },
-        pause_keyword: { text: 'Pause keyword' },
-      },
+      valueEnum: ACTION_TYPE_OPTIONS,
     },
     {
       title: 'Confidence',
       dataIndex: 'confidenceScore',
       search: false,
       render: (_, record) => `${(record.confidenceScore * 100).toFixed(0)}%`,
+    },
+    {
+      title: 'Reason summary',
+      dataIndex: 'reasonCodes',
+      search: false,
+      render: (_, record) =>
+        record.reasonCodes.length ? record.reasonCodes.join(', ') : 'No reason codes',
+    },
+    {
+      title: 'Risk note',
+      dataIndex: 'riskNote',
+      search: false,
+      ellipsis: true,
     },
     {
       title: 'Actions',

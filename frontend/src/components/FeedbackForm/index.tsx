@@ -1,32 +1,33 @@
 import { Button, Form, Input, Radio, Space } from 'antd';
-import type { RecommendationFeedbackPayload } from '../../types/recommendations';
+import type {
+  RecommendationDecision,
+  RecommendationFeedbackPayload,
+} from '../../types/recommendations';
 
 type FeedbackFormValues = {
-  decision: string;
+  decision: RecommendationDecision;
   reviewer?: string;
   notes?: string;
 };
 
 type FeedbackFormProps = {
   submitting: boolean;
-  onSubmit: (payload: RecommendationFeedbackPayload) => Promise<void>;
+  onSubmit: (payload: RecommendationFeedbackPayload) => Promise<boolean>;
 };
 
 const FeedbackForm = ({ submitting, onSubmit }: FeedbackFormProps) => {
   const [form] = Form.useForm<FeedbackFormValues>();
 
   const handleFinish = async (values: FeedbackFormValues) => {
-    try {
-      await onSubmit({
-        decision: values.decision,
-        reviewer: values.reviewer?.trim(),
-        feedback: {
-          notes: values.notes?.trim() ?? '',
-        },
-      });
+    const submitted = await onSubmit({
+      decision: values.decision,
+      reviewer: values.reviewer?.trim(),
+      feedback: {
+        notes: values.notes?.trim() ?? '',
+      },
+    });
+    if (submitted) {
       form.resetFields(['decision', 'reviewer', 'notes']);
-    } catch {
-      // Keep the user input intact so the reviewer can retry submission.
     }
   };
 
@@ -42,6 +43,7 @@ const FeedbackForm = ({ submitting, onSubmit }: FeedbackFormProps) => {
           <Space direction="vertical">
             <Radio value="accept">Accept</Radio>
             <Radio value="reject">Reject</Radio>
+            <Radio value="defer">Defer</Radio>
           </Space>
         </Radio.Group>
       </Form.Item>
