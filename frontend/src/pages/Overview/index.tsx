@@ -10,7 +10,7 @@ import {
   Typography,
   message,
 } from 'antd';
-import { history } from '@umijs/max';
+import * as umiMax from '@umijs/max';
 import { PageContainer, ProCard } from '@ant-design/pro-components';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchAnomalies } from '../../services/anomalies';
@@ -19,6 +19,12 @@ import { fetchSummary } from '../../services/reports';
 import type { AnomalyItem } from '../../types/anomalies';
 import type { SummaryMetrics } from '../../types/reports';
 import type { RecommendationItem } from '../../types/recommendations';
+
+type HistoryLike = {
+  push: (path: string) => void;
+};
+
+const { history } = umiMax as unknown as { history: HistoryLike };
 
 const RECOMMENDATION_QUERY =
   '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=pending';
@@ -76,7 +82,9 @@ const OverviewPage = () => {
     [recommendations],
   );
   const severeAnomalyCount = useMemo(
-    () => anomalies.filter((item) => item.severity === 'severe').length,
+    () =>
+      anomalies.filter((item) => item.severity.trim().toLowerCase() === 'severe')
+        .length,
     [anomalies],
   );
 
@@ -106,8 +114,8 @@ const OverviewPage = () => {
           }
         >
           <Space wrap size={[8, 8]}>
-            <Tag color="blue">High confidence: {highConfidenceCount}</Tag>
-            <Tag color="volcano">High risk: {highRiskCount}</Tag>
+            <Tag color="blue">High confidence in preview: {highConfidenceCount}</Tag>
+            <Tag color="volcano">High risk in preview: {highRiskCount}</Tag>
             <Tag color="gold">Open anomalies: {metrics.openAnomalies}</Tag>
           </Space>
         </ProCard>
@@ -125,7 +133,10 @@ const OverviewPage = () => {
           </Col>
           <Col xs={24} sm={12} lg={6}>
             <ProCard>
-              <Statistic title="High confidence" value={metrics.highConfidence} />
+              <Statistic
+                title="High confidence (preview)"
+                value={metrics.highConfidence}
+              />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
@@ -144,11 +155,14 @@ const OverviewPage = () => {
                   <Button size="small" onClick={() => history.push('/recommendations?status=pending')}>
                     Pending
                   </Button>
-                  <Button size="small" onClick={() => history.push('/recommendations?minConfidence=0.85')}>
-                    High confidence
+                  <Button size="small" onClick={() => history.push('/recommendations?channel=google')}>
+                    Google
                   </Button>
-                  <Button size="small" onClick={() => history.push('/recommendations?risk=high')}>
-                    High risk
+                  <Button
+                    size="small"
+                    onClick={() => history.push('/recommendations?actionType=increase_bid')}
+                  >
+                    Increase bid
                   </Button>
                 </Space>
               }
@@ -163,10 +177,21 @@ const OverviewPage = () => {
                       description={
                         <Space size={[8, 8]} wrap>
                           <Tag>{item.channel}</Tag>
+                          <Tag color="processing">Status {item.status}</Tag>
                           <Tag color={item.confidenceScore >= 0.85 ? 'green' : 'default'}>
                             Confidence {(item.confidenceScore * 100).toFixed(0)}%
                           </Tag>
                           <span>{item.riskNote}</span>
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              history.push(
+                                `/recommendations?status=${encodeURIComponent(item.status)}&keyword=${encodeURIComponent(item.keyword)}`,
+                              )
+                            }
+                          >
+                            Review recommendation
+                          </Button>
                         </Space>
                       }
                     />
