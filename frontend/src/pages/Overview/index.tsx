@@ -133,7 +133,7 @@ const OverviewPage = () => {
                 type="primary"
                 onClick={() => history.push('/recommendations?status=generated')}
               >
-                View high-priority recommendations
+                View generated recommendation queue
               </Button>
               <Button onClick={() => history.push('/recommendations')}>
                 View all recommendations

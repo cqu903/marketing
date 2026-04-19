@@ -120,7 +120,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText(/1 high-severity anomalies/i)).toBeInTheDocument();
 
     const heroCta = screen.getByRole('button', {
-      name: /view high-priority recommendations/i,
+      name: /view generated recommendation queue/i,
     });
     const allRecommendationsCta = screen.getByRole('button', {
       name: /view all recommendations/i,
