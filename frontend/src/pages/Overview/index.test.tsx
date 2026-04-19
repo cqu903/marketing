@@ -114,7 +114,7 @@ describe('OverviewPage', () => {
     const user = userEvent.setup();
 
     expect(
-      await screen.findByText(/28 total recommendations tracked/i),
+      await screen.findByText(/1 generated recommendations ready for review/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/high confidence in preview/i)).toBeInTheDocument();
     expect(screen.getByText(/1 high-severity anomalies/i)).toBeInTheDocument();
@@ -156,6 +156,10 @@ describe('OverviewPage', () => {
       5,
       '/recommendations?status=generated&keyword=loan%20app',
     );
+    expect(fetchRecommendationsMock).toHaveBeenCalledWith(
+      '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=generated',
+    );
+    expect(fetchAnomaliesMock).toHaveBeenCalledWith('?status=open');
   });
 
   it('shows an error message when overview loading fails', async () => {
@@ -174,7 +178,7 @@ describe('OverviewPage', () => {
       screen.getByText(/please refresh and try again/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/total recommendations tracked/i),
+      screen.queryByText(/generated recommendations ready for review/i),
     ).not.toBeInTheDocument();
   });
 });

@@ -36,6 +36,7 @@ const OverviewPage = () => {
   const [loadError, setLoadError] = useState(false);
   const [summary, setSummary] = useState<SummaryMetrics | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
+  const [generatedQueueTotal, setGeneratedQueueTotal] = useState(0);
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
 
   useEffect(() => {
@@ -56,6 +57,7 @@ const OverviewPage = () => {
 
         setSummary(summaryData);
         setRecommendations(recommendationData.items);
+        setGeneratedQueueTotal(recommendationData.meta.totalItems ?? 0);
         setAnomalies(anomalyData.items);
       } catch (error) {
         if (active) {
@@ -121,7 +123,7 @@ const OverviewPage = () => {
         <ProCard
           title={
             <Typography.Title level={2}>
-              {metrics.recommendations} total recommendations tracked
+              {generatedQueueTotal} generated recommendations ready for review
             </Typography.Title>
           }
           loading={loading}
