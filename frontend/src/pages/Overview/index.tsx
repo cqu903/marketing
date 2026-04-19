@@ -28,10 +28,12 @@ const { history } = umiMax as unknown as { history: HistoryLike };
 
 const RECOMMENDATION_QUERY =
   '?page=0&size=5&sortBy=recommendationDate&sortDirection=desc&status=pending';
-const ANOMALY_QUERY = '?status=open&page=0&size=5&sortBy=detectedAt&sortDirection=desc';
+const ANOMALY_QUERY = '?status=open';
+const ANOMALY_PREVIEW_LIMIT = 5;
 
 const OverviewPage = () => {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [summary, setSummary] = useState<SummaryMetrics | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
@@ -57,6 +59,7 @@ const OverviewPage = () => {
         setAnomalies(anomalyData.items);
       } catch (error) {
         if (active) {
+          setLoadError(true);
           message.error('Failed to load overview data');
         }
       } finally {
@@ -87,6 +90,10 @@ const OverviewPage = () => {
         .length,
     [anomalies],
   );
+  const anomalyPreviewItems = useMemo(
+    () => anomalies.slice(0, ANOMALY_PREVIEW_LIMIT),
+    [anomalies],
+  );
 
   const metrics = {
     recommendations: summary?.recommendations ?? 0,
@@ -95,11 +102,30 @@ const OverviewPage = () => {
     highConfidence: highConfidenceCount,
   };
 
+  if (loadError && !loading) {
+    return (
+      <PageContainer title={false}>
+        <ProCard>
+          <Alert
+            type="error"
+            showIcon
+            message="Overview data failed to load"
+            description="We could not load the latest overview metrics. Please refresh and try again."
+          />
+        </ProCard>
+      </PageContainer>
+    );
+  }
+
   return (
     <PageContainer title={false}>
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <ProCard
-          title={<Typography.Title level={2}>{metrics.recommendations} recommendations ready for review</Typography.Title>}
+          title={
+            <Typography.Title level={2}>
+              {metrics.recommendations} total recommendations tracked
+            </Typography.Title>
+          }
           loading={loading}
           extra={
             <Space wrap>
@@ -212,7 +238,7 @@ const OverviewPage = () => {
                 />
                 <List
                   size="small"
-                  dataSource={anomalies}
+                  dataSource={anomalyPreviewItems}
                   locale={{ emptyText: loading ? 'Loading anomalies...' : 'No open anomalies' }}
                   renderItem={(item) => <List.Item>{item.summary}</List.Item>}
                 />

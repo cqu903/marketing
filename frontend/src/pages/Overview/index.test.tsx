@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OverviewPage from './index';
 
 const {
@@ -103,13 +103,19 @@ beforeEach(() => {
   fetchAnomaliesMock.mockResolvedValue(anomalyFixture);
 });
 
+afterEach(() => {
+  cleanup();
+});
+
 describe('OverviewPage', () => {
   it('renders hero metrics and supports recommendation navigation actions', async () => {
     render(<OverviewPage />);
 
     const user = userEvent.setup();
 
-    expect(await screen.findByText(/28 recommendations/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/28 total recommendations tracked/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/high confidence in preview/i)).toBeInTheDocument();
     expect(screen.getByText(/1 severe anomalies/i)).toBeInTheDocument();
 
@@ -142,7 +148,7 @@ describe('OverviewPage', () => {
   });
 
   it('shows an error message when overview loading fails', async () => {
-    fetchSummaryMock.mockRejectedValueOnce(new Error('summary failed'));
+    fetchSummaryMock.mockRejectedValue(new Error('summary failed'));
 
     render(<OverviewPage />);
 
@@ -150,5 +156,14 @@ describe('OverviewPage', () => {
       expect(message.error).toHaveBeenCalledWith('Failed to load overview data');
       expect(messageErrorMock).toHaveBeenCalledWith('Failed to load overview data');
     });
+    expect(
+      screen.getByText(/overview data failed to load/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/please refresh and try again/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/total recommendations tracked/i),
+    ).not.toBeInTheDocument();
   });
 });
