@@ -41,7 +41,10 @@ vi.mock('../../services/anomalies', () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  fetchSummaryMock.mockReset();
+  fetchRecommendationsMock.mockReset();
+  fetchAnomaliesMock.mockReset();
+  messageErrorMock.mockReset();
   fetchSummaryMock.mockResolvedValue({
     recommendations: 28,
     anomalies: 3,
@@ -115,22 +118,120 @@ beforeEach(() => {
 });
 
 describe('ReportsPage', () => {
-  it('renders summary cards and derived breakdowns', async () => {
+  it('aggregates recommendation breakdown across all pages', async () => {
+    fetchRecommendationsMock.mockImplementation((query) => {
+      if (query?.page === 0) {
+        return Promise.resolve({
+          items: [
+            {
+              recommendationId: 'rec-1',
+              recommendationDate: '2026-04-19',
+              status: 'generated',
+              confidenceScore: 0.91,
+              channel: 'google',
+              keyword: 'loan app',
+              actionType: 'raise_bid',
+              reasonCodes: ['high_intent'],
+              riskNote: 'Watch CPA ceiling',
+            },
+          ],
+          meta: {
+            page: 0,
+            size: 200,
+            totalItems: 3,
+            totalPages: 2,
+            sortBy: 'recommendationDate',
+            sortDirection: 'desc',
+            status: null,
+            channel: null,
+            actionType: null,
+            keyword: null,
+          },
+        });
+      }
+
+      if (query?.page === 1) {
+        return Promise.resolve({
+          items: [
+            {
+              recommendationId: 'rec-2',
+              recommendationDate: '2026-04-18',
+              status: 'generated',
+              confidenceScore: 0.73,
+              channel: 'meta',
+              keyword: 'cash advance',
+              actionType: 'pause_keyword',
+              reasonCodes: ['cost_pressure'],
+              riskNote: '',
+            },
+            {
+              recommendationId: 'rec-3',
+              recommendationDate: '2026-04-17',
+              status: 'implemented',
+              confidenceScore: 0.67,
+              channel: 'google',
+              keyword: 'installment loan',
+              actionType: 'watch',
+              reasonCodes: ['volume_shift'],
+              riskNote: '',
+            },
+          ],
+          meta: {
+            page: 1,
+            size: 200,
+            totalItems: 3,
+            totalPages: 2,
+            sortBy: 'recommendationDate',
+            sortDirection: 'desc',
+            status: null,
+            channel: null,
+            actionType: null,
+            keyword: null,
+          },
+        });
+      }
+
+      throw new Error(`unexpected page ${query?.page}`);
+    });
+
     render(<ReportsPage />);
 
-    expect(await screen.findByText(/28/i)).toBeInTheDocument();
-    expect(screen.getByText(/^generated$/)).toBeInTheDocument();
-    expect(screen.getByText(/^resolved$/)).toBeInTheDocument();
+    const generatedStatus = await screen.findByText(/^generated$/);
+    const implementedStatus = await screen.findByText(/^implemented$/);
+
+    expect(generatedStatus.closest('li')).toHaveTextContent('2');
+    expect(implementedStatus.closest('li')).toHaveTextContent('1');
+    expect(fetchRecommendationsMock).toHaveBeenCalledTimes(2);
+    expect(fetchRecommendationsMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        page: 0,
+        size: 200,
+        sortBy: 'recommendationDate',
+        sortDirection: 'desc',
+      }),
+    );
+    expect(fetchRecommendationsMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        page: 1,
+        size: 200,
+        sortBy: 'recommendationDate',
+        sortDirection: 'desc',
+      }),
+    );
   });
 
-  it('shows an error message when report loading fails', async () => {
+  it('shows partial data and an error toast when one report section fails', async () => {
     fetchSummaryMock.mockRejectedValueOnce(new Error('summary failed'));
 
     render(<ReportsPage />);
 
-    await waitFor(() => {
-      expect(message.error).toHaveBeenCalledWith('Failed to load report data');
-      expect(messageErrorMock).toHaveBeenCalledWith('Failed to load report data');
-    });
+    expect(await screen.findByText('Report data may be incomplete')).toBeInTheDocument();
+    expect(screen.getAllByText(/^generated$/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/^resolved$/)).not.toHaveLength(0);
+
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith('Failed to load report data'));
+    expect(messageErrorMock).toHaveBeenCalledWith('Failed to load report data');
   });
 });

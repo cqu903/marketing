@@ -6,7 +6,11 @@ import { fetchRecommendations } from '../../services/recommendations';
 import { fetchSummary } from '../../services/reports';
 import type { AnomalyItem } from '../../types/anomalies';
 import type { SummaryMetrics } from '../../types/reports';
-import type { RecommendationItem, RecommendationQueryParams } from '../../types/recommendations';
+import type {
+  RecommendationItem,
+  RecommendationQueryParams,
+  RecommendationResponse,
+} from '../../types/recommendations';
 
 const RECOMMENDATION_BREAKDOWN_QUERY: RecommendationQueryParams = {
   page: 0,
@@ -47,6 +51,28 @@ const buildStatusBreakdown = (items: { status: string }[]) => {
     .sort((left, right) => right.count - left.count);
 };
 
+const fetchRecommendationPages = async () => {
+  const firstPage = await fetchRecommendations(RECOMMENDATION_BREAKDOWN_QUERY);
+  const totalPages = Math.max(firstPage.meta.totalPages, 1);
+
+  if (totalPages === 1) {
+    return firstPage.items;
+  }
+
+  const pageRequests: Promise<RecommendationResponse>[] = [];
+  for (let page = 1; page < totalPages; page += 1) {
+    pageRequests.push(
+      fetchRecommendations({
+        ...RECOMMENDATION_BREAKDOWN_QUERY,
+        page,
+      }),
+    );
+  }
+
+  const nextPages = await Promise.all(pageRequests);
+  return [firstPage.items, ...nextPages.map((page) => page.items)].flat();
+};
+
 const ReportsPage = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -60,30 +86,44 @@ const ReportsPage = () => {
     const loadReports = async () => {
       setLoading(true);
       setLoadError(false);
-      try {
-        const [summaryData, recommendationData, anomalyData] = await Promise.all([
-          fetchSummary(),
-          fetchRecommendations(RECOMMENDATION_BREAKDOWN_QUERY),
-          fetchAnomalies(),
-        ]);
+      const [summaryResult, recommendationsResult, anomaliesResult] = await Promise.allSettled([
+        fetchSummary(),
+        fetchRecommendationPages(),
+        fetchAnomalies(),
+      ]);
 
-        if (!active) {
-          return;
-        }
-
-        setSummary(summaryData);
-        setRecommendations(recommendationData.items);
-        setAnomalies(anomalyData.items);
-      } catch (error) {
-        if (active) {
-          setLoadError(true);
-          message.error('Failed to load report data');
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+      if (!active) {
+        return;
       }
+
+      let hasLoadError = false;
+      if (summaryResult.status === 'fulfilled') {
+        setSummary(summaryResult.value);
+      } else {
+        setSummary(null);
+        hasLoadError = true;
+      }
+
+      if (recommendationsResult.status === 'fulfilled') {
+        setRecommendations(recommendationsResult.value);
+      } else {
+        setRecommendations([]);
+        hasLoadError = true;
+      }
+
+      if (anomaliesResult.status === 'fulfilled') {
+        setAnomalies(anomaliesResult.value.items);
+      } else {
+        setAnomalies([]);
+        hasLoadError = true;
+      }
+
+      if (hasLoadError) {
+        setLoadError(true);
+        message.error('Failed to load report data');
+      }
+
+      setLoading(false);
     };
 
     void loadReports();
