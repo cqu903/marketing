@@ -8,6 +8,9 @@ type AnomalyDrawerProps = {
   onClose: () => void;
 };
 
+const formatDetectedAt = (detectedAt: string) =>
+  `${dayjs(detectedAt).format('YYYY-MM-DD HH:mm:ss Z')} (local)`;
+
 const AnomalyDrawer = ({ open, anomaly, onClose }: AnomalyDrawerProps) => {
   return (
     <Drawer
@@ -26,7 +29,7 @@ const AnomalyDrawer = ({ open, anomaly, onClose }: AnomalyDrawerProps) => {
           <Descriptions.Item label="Channel">{anomaly.channel || '-'}</Descriptions.Item>
           <Descriptions.Item label="Keyword ID">{anomaly.keywordId || '-'}</Descriptions.Item>
           <Descriptions.Item label="Detected at">
-            {dayjs(anomaly.detectedAt).format('YYYY-MM-DD HH:mm')}
+            {formatDetectedAt(anomaly.detectedAt)}
           </Descriptions.Item>
           <Descriptions.Item label="Summary">{anomaly.summary}</Descriptions.Item>
           <Descriptions.Item label="Details JSON">

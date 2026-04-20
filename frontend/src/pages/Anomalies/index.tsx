@@ -1,7 +1,7 @@
 import { Button, Tag } from 'antd';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { useMemo, useRef, useState } from 'react';
+import type { ProColumns } from '@ant-design/pro-components';
+import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import AnomalyDrawer from '../../components/AnomalyDrawer';
 import { fetchAnomalies } from '../../services/anomalies';
@@ -62,8 +62,10 @@ const normalizeFilterValue = (value?: string | string[]) => {
   return value;
 };
 
+const formatDetectedAt = (detectedAt: string) =>
+  `${dayjs(detectedAt).format('YYYY-MM-DD HH:mm:ss Z')} (local)`;
+
 const AnomaliesPage = () => {
-  const actionRef = useRef<ActionType>();
   const initialFilters = useMemo(() => getInitialFilters(), []);
   const [selectedAnomaly, setSelectedAnomaly] = useState<AnomalyItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -79,9 +81,9 @@ const AnomaliesPage = () => {
     {
       title: 'Detected at',
       dataIndex: 'detectedAt',
-      width: 180,
+      width: 240,
       search: false,
-      render: (_, record) => dayjs(record.detectedAt).format('YYYY-MM-DD HH:mm'),
+      render: (_, record) => formatDetectedAt(record.detectedAt),
     },
     {
       title: 'Alert type',
@@ -149,7 +151,6 @@ const AnomaliesPage = () => {
   return (
     <PageContainer title={false}>
       <ProTable<AnomalyItem, TableFilters>
-        actionRef={actionRef}
         rowKey="id"
         columns={columns}
         form={{ initialValues: initialFilters }}
@@ -178,7 +179,6 @@ const AnomaliesPage = () => {
         onClose={() => {
           setDrawerOpen(false);
           setSelectedAnomaly(null);
-          actionRef.current?.reload();
         }}
       />
     </PageContainer>
