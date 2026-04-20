@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { message } from 'antd';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReportsPage from './index';
 
 const {
@@ -115,6 +115,10 @@ beforeEach(() => {
       },
     ],
   });
+});
+
+afterEach(() => {
+  cleanup();
 });
 
 describe('ReportsPage', () => {
@@ -233,5 +237,66 @@ describe('ReportsPage', () => {
 
     await waitFor(() => expect(message.error).toHaveBeenCalledWith('Failed to load report data'));
     expect(messageErrorMock).toHaveBeenCalledWith('Failed to load report data');
+  });
+
+  it('keeps page 0 recommendation breakdown when a later recommendation page fails', async () => {
+    fetchRecommendationsMock.mockImplementation((query) => {
+      if (query?.page === 0) {
+        return Promise.resolve({
+          items: [
+            {
+              recommendationId: 'rec-1',
+              recommendationDate: '2026-04-19',
+              status: 'generated',
+              confidenceScore: 0.91,
+              channel: 'google',
+              keyword: 'loan app',
+              actionType: 'raise_bid',
+              reasonCodes: ['high_intent'],
+              riskNote: 'Watch CPA ceiling',
+            },
+            {
+              recommendationId: 'rec-2',
+              recommendationDate: '2026-04-18',
+              status: 'implemented',
+              confidenceScore: 0.73,
+              channel: 'meta',
+              keyword: 'cash advance',
+              actionType: 'pause_keyword',
+              reasonCodes: ['cost_pressure'],
+              riskNote: '',
+            },
+          ],
+          meta: {
+            page: 0,
+            size: 200,
+            totalItems: 4,
+            totalPages: 2,
+            sortBy: 'recommendationDate',
+            sortDirection: 'desc',
+            status: null,
+            channel: null,
+            actionType: null,
+            keyword: null,
+          },
+        });
+      }
+
+      if (query?.page === 1) {
+        return Promise.reject(new Error('recommendation page 1 failed'));
+      }
+
+      throw new Error(`unexpected page ${query?.page}`);
+    });
+
+    render(<ReportsPage />);
+
+    const generatedStatus = await screen.findByText(/^generated$/);
+    const implementedStatus = await screen.findByText(/^implemented$/);
+
+    expect(generatedStatus.closest('li')).toHaveTextContent('1');
+    expect(implementedStatus.closest('li')).toHaveTextContent('1');
+    expect(await screen.findByText('Report data may be incomplete')).toBeInTheDocument();
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith('Failed to load report data'));
   });
 });

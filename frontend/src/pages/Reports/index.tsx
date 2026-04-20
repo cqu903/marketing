@@ -51,12 +51,20 @@ const buildStatusBreakdown = (items: { status: string }[]) => {
     .sort((left, right) => right.count - left.count);
 };
 
+type RecommendationAggregationResult = {
+  items: RecommendationItem[];
+  partialFailure: boolean;
+};
+
 const fetchRecommendationPages = async () => {
   const firstPage = await fetchRecommendations(RECOMMENDATION_BREAKDOWN_QUERY);
   const totalPages = Math.max(firstPage.meta.totalPages, 1);
 
   if (totalPages === 1) {
-    return firstPage.items;
+    return {
+      items: firstPage.items,
+      partialFailure: false,
+    } satisfies RecommendationAggregationResult;
   }
 
   const pageRequests: Promise<RecommendationResponse>[] = [];
@@ -69,8 +77,17 @@ const fetchRecommendationPages = async () => {
     );
   }
 
-  const nextPages = await Promise.all(pageRequests);
-  return [firstPage.items, ...nextPages.map((page) => page.items)].flat();
+  const nextPageResults = await Promise.allSettled(pageRequests);
+  const partialFailure = nextPageResults.some((result) => result.status === 'rejected');
+  const nextPageItems = nextPageResults
+    .filter((result): result is PromiseFulfilledResult<RecommendationResponse> => result.status === 'fulfilled')
+    .map((result) => result.value.items)
+    .flat();
+
+  return {
+    items: [...firstPage.items, ...nextPageItems],
+    partialFailure,
+  } satisfies RecommendationAggregationResult;
 };
 
 const ReportsPage = () => {
@@ -105,7 +122,10 @@ const ReportsPage = () => {
       }
 
       if (recommendationsResult.status === 'fulfilled') {
-        setRecommendations(recommendationsResult.value);
+        setRecommendations(recommendationsResult.value.items);
+        if (recommendationsResult.value.partialFailure) {
+          hasLoadError = true;
+        }
       } else {
         setRecommendations([]);
         hasLoadError = true;
