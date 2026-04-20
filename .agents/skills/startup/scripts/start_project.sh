@@ -5,8 +5,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 RUNTIME_DIR="$ROOT_DIR/.ralph"
 BACKEND_PID_FILE="$RUNTIME_DIR/startup-backend.pid"
 BACKEND_LOG_FILE="$RUNTIME_DIR/startup-backend.log"
+FRONTEND_PID_FILE="$RUNTIME_DIR/startup-frontend.pid"
+FRONTEND_LOG_FILE="$RUNTIME_DIR/startup-frontend.log"
 STATUS_FILE="$RUNTIME_DIR/startup-status.txt"
 PACKAGE_LOG_FILE="$RUNTIME_DIR/startup-package.log"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+FRONTEND_URL="http://127.0.0.1:8000/overview"
 
 mkdir -p "$RUNTIME_DIR"
 cd "$ROOT_DIR"
@@ -24,6 +28,12 @@ fail() {
     log "BACKEND_LOG_TAIL_BEGIN"
     tail -n 40 "$BACKEND_LOG_FILE" || true
     log "BACKEND_LOG_TAIL_END"
+  fi
+  if [[ -f "$FRONTEND_LOG_FILE" ]]; then
+    log "FRONTEND_LOG=$FRONTEND_LOG_FILE"
+    log "FRONTEND_LOG_TAIL_BEGIN"
+    tail -n 40 "$FRONTEND_LOG_FILE" || true
+    log "FRONTEND_LOG_TAIL_END"
   fi
   printf 'failed\n%s\n%s\n' "$1" "$2" > "$STATUS_FILE"
   exit 1
@@ -82,14 +92,80 @@ ensure_database() {
   log "DATABASE_READY=$DB_NAME@$DB_HOST:$DB_PORT"
 }
 
-frontend_status() {
-  if [[ -f package.json || -d frontend || -d web || -d ui ]]; then
-    log "FRONTEND_STATUS=detected_but_not_configured"
-    log "FRONTEND_REASON=Frontend-like files were found, but this skill is currently configured only for the Spring Boot service in this repo."
-  else
-    log "FRONTEND_STATUS=not_present"
-    log "FRONTEND_REASON=No dedicated frontend app detected in this repository."
+frontend_present() {
+  [[ -f "$FRONTEND_DIR/package.json" ]]
+}
+
+frontend_already_running() {
+  curl -fsS "$FRONTEND_URL" >/dev/null 2>&1
+}
+
+cleanup_stale_frontend_pid() {
+  if [[ -f "$FRONTEND_PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$FRONTEND_PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
+      return
+    fi
+    rm -f "$FRONTEND_PID_FILE"
   fi
+}
+
+start_frontend() {
+  if ! frontend_present; then
+    log "FRONTEND_STATUS=not_present"
+    log "FRONTEND_REASON=No frontend/package.json found in this repository."
+    return
+  fi
+
+  if frontend_already_running; then
+    log "FRONTEND_STATUS=already_running"
+    log "FRONTEND_URL=$FRONTEND_URL"
+    return
+  fi
+
+  cleanup_stale_frontend_pid
+  : > "$FRONTEND_LOG_FILE"
+
+  (
+    cd "$FRONTEND_DIR"
+    nohup npm run dev -- --host 127.0.0.1 --port 8000 >"$FRONTEND_LOG_FILE" 2>&1 < /dev/null &
+    echo "$!" > "$FRONTEND_PID_FILE"
+  )
+
+  local pid
+  pid="$(cat "$FRONTEND_PID_FILE")"
+  log "FRONTEND_PID=$pid"
+  log "FRONTEND_LOG=$FRONTEND_LOG_FILE"
+}
+
+wait_for_frontend() {
+  if ! frontend_present; then
+    return
+  fi
+
+  local attempts=60
+  local sleep_seconds=2
+
+  for ((i=1; i<=attempts; i++)); do
+    if curl -fsS "$FRONTEND_URL" >/dev/null 2>&1; then
+      log "FRONTEND_STATUS=running"
+      log "FRONTEND_URL=$FRONTEND_URL"
+      return
+    fi
+
+    if [[ -f "$FRONTEND_PID_FILE" ]]; then
+      local pid
+      pid="$(cat "$FRONTEND_PID_FILE")"
+      if [[ -n "$pid" ]] && ! kill -0 "$pid" >/dev/null 2>&1; then
+        fail "frontend" "Frontend process exited before serving $FRONTEND_URL"
+      fi
+    fi
+
+    sleep "$sleep_seconds"
+  done
+
+  fail "frontend" "Timed out waiting for $FRONTEND_URL"
 }
 
 backend_already_running() {
@@ -164,8 +240,12 @@ main() {
   require_cmd java
   require_cmd mvn
   require_cmd curl
+  if frontend_present; then
+    require_cmd npm
+  fi
   load_env
-  frontend_status
+  start_frontend
+  wait_for_frontend
   ensure_database
 
   if ! mvn -q org.flywaydb:flyway-maven-plugin:10.10.0:migrate; then

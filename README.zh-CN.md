@@ -11,6 +11,7 @@ English version: `README.md`
 - Java 21 及以上
 - Maven 3.9 及以上
 - MySQL 8
+- Node.js 20 及以上（用于 `frontend/`）
 - `curl`，用于接口烟雾检查
 - 可选：Docker，如果你想用容器方式启动本地 MySQL
 
@@ -23,19 +24,28 @@ English version: `README.md`
 3. 将 `.env.example` 复制为 `.env`
 4. 如果你的 MySQL 用户名或密码不同，修改 `.env`
 5. 把 `.env` 加载到当前 shell
-6. 依次执行：
+6. 启动后端：
    ```bash
    mvn test
    mvn -q flyway:migrate
    mvn spring-boot:run
    ```
-7. 启动后检查：
+7. 在另一个终端启动前端：
+   ```bash
+   cd frontend
+   npm install
+   npm run dev -- --host 127.0.0.1 --port 8000
+   ```
+8. 检查后端接口：
    ```bash
    curl -s http://localhost:8080/health
    curl -s http://localhost:8080/recommendations
    curl -s http://localhost:8080/anomalies
    curl -s http://localhost:8080/reports/summary
    ```
+9. 检查前端控制台：
+   - 打开 `http://127.0.0.1:8000/overview`
+   - 进入 `Recommendations`，点击 `Review`
 
 ## 三、数据库配置
 
@@ -173,6 +183,14 @@ mvn -q flyway:migrate
 mvn spring-boot:run
 ```
 
+在另一个终端启动前端控制台：
+
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 8000
+```
+
 ## 九、接口烟雾检查
 
 应用启动后，执行：
@@ -190,6 +208,15 @@ curl -s http://localhost:8080/reports/summary
 - `POST /recommendations/{recommendationId}/feedback`
 - `GET /recommendations/{recommendationId}/feedback`
 - `GET /anomalies?status=open&severity=high&alertType=cpa_spike`
+
+前端烟雾检查：
+
+```bash
+cd frontend
+npm test
+npm run build
+npm run playwright -- e2e/console-smoke.spec.ts
+```
 
 ## 十、调度与启动时的 bootstrap 行为
 
@@ -220,7 +247,7 @@ curl -s http://localhost:8080/reports/summary
   ```bash
   bash .agents/skills/startup/scripts/status_project.sh
   ```
-- 停止后端：
+- 停止服务：
   ```bash
   bash .agents/skills/startup/scripts/stop_project.sh
   ```
@@ -228,17 +255,21 @@ curl -s http://localhost:8080/reports/summary
 它会执行的事情：
 
 - 从 `.env` 中加载 `ACQUISITION_*` 变量
+- 在 `frontend/` 启动前端 dev server（`127.0.0.1:8000`）
 - 执行 Flyway migration
 - 打包应用
 - 用打出来的 jar 启动 Spring Boot 后端
+- 检查 `http://127.0.0.1:8000/overview`
 - 检查 `http://localhost:8080/health`
-- 如果仓库里没有独立前端应用，就把前端状态报告为 `not_present`
+- 将前后端 pid / 日志写入 `.ralph/`
 
 常用运行时文件：
 
 - 后端日志：`.ralph/startup-backend.log`
+- 前端日志：`.ralph/startup-frontend.log`
 - 打包日志：`.ralph/startup-package.log`
 - 后端 pid：`.ralph/startup-backend.pid`
+- 前端 pid：`.ralph/startup-frontend.pid`
 
 ## 十一、常见启动问题
 

@@ -11,6 +11,7 @@ This README explains exactly how to configure the project so it can start succes
 - Java 21+
 - Maven 3.9+
 - MySQL 8
+- Node.js 20+ (for `frontend/`)
 - `curl` for smoke checks
 - Optional: Docker if you want to run MySQL locally in a container
 
@@ -23,19 +24,28 @@ If you want the shortest path to a working local setup:
 3. Copy `.env.example` to `.env`
 4. Update the DB credentials in `.env` if your MySQL user/password is different
 5. Load `.env` into your shell
-6. Run:
+6. Run backend:
    ```bash
    mvn test
    mvn -q flyway:migrate
    mvn spring-boot:run
    ```
-7. Check:
+7. In another terminal, run frontend:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev -- --host 127.0.0.1 --port 8000
+   ```
+8. Check backend APIs:
    ```bash
    curl -s http://localhost:8080/health
    curl -s http://localhost:8080/recommendations
    curl -s http://localhost:8080/anomalies
    curl -s http://localhost:8080/reports/summary
    ```
+9. Check frontend console:
+   - Open `http://127.0.0.1:8000/overview`
+   - Open `Recommendations`, click `Review`
 
 ## 1. Database configuration
 
@@ -170,6 +180,14 @@ Start the application:
 mvn spring-boot:run
 ```
 
+Start the frontend console in another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 8000
+```
+
 ## 7. Smoke checks
 
 After startup, verify the service:
@@ -187,6 +205,15 @@ Useful review endpoints:
 - `POST /recommendations/{recommendationId}/feedback`
 - `GET /recommendations/{recommendationId}/feedback`
 - `GET /anomalies?status=open&severity=high&alertType=cpa_spike`
+
+Frontend smoke checks:
+
+```bash
+cd frontend
+npm test
+npm run build
+npm run playwright -- e2e/console-smoke.spec.ts
+```
 
 ## 8. Scheduling and bootstrap behavior
 
@@ -217,7 +244,7 @@ Available scripts:
   ```bash
   bash .agents/skills/startup/scripts/status_project.sh
   ```
-- Stop backend:
+- Stop services:
   ```bash
   bash .agents/skills/startup/scripts/stop_project.sh
   ```
@@ -225,17 +252,21 @@ Available scripts:
 What it does:
 
 - loads `ACQUISITION_*` variables from `.env`
+- starts frontend dev server from `frontend/` on `127.0.0.1:8000`
 - runs Flyway migration
 - packages the app
 - starts the Spring Boot backend from the built jar
+- checks `http://127.0.0.1:8000/overview`
 - checks `http://localhost:8080/health`
-- reports frontend as `not_present` when no dedicated frontend app exists
+- writes frontend/backend pid and log files into `.ralph/`
 
 Useful runtime files:
 
 - backend log: `.ralph/startup-backend.log`
+- frontend log: `.ralph/startup-frontend.log`
 - package log: `.ralph/startup-package.log`
 - backend pid: `.ralph/startup-backend.pid`
+- frontend pid: `.ralph/startup-frontend.pid`
 
 ## 9. Common startup problems
 
