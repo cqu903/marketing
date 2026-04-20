@@ -1,4 +1,4 @@
-import { Alert, Col, List, Row, Space, Statistic, Tag, Typography, message } from 'antd';
+import { Alert, Col, Empty, List, Row, Space, Statistic, Tag, Typography, message } from 'antd';
 import { PageContainer, ProCard } from '@ant-design/pro-components';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchAnomalies } from '../../services/anomalies';
@@ -167,7 +167,7 @@ const ReportsPage = () => {
   };
 
   return (
-    <PageContainer title={false}>
+    <PageContainer title={false} className="console-page">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         {loadError ? (
           <Alert
@@ -180,22 +180,22 @@ const ReportsPage = () => {
 
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard loading={loading}>
+            <ProCard loading={loading} className="console-panel">
               <Statistic title="Recommendations" value={metrics.recommendations} />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard loading={loading}>
+            <ProCard loading={loading} className="console-panel">
               <Statistic title="Anomalies" value={metrics.anomalies} />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard loading={loading}>
+            <ProCard loading={loading} className="console-panel">
               <Statistic title="Open anomalies" value={metrics.openAnomalies} />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard loading={loading}>
+            <ProCard loading={loading} className="console-panel">
               <Statistic title="Recent job runs" value={metrics.recentJobRuns} />
             </ProCard>
           </Col>
@@ -203,10 +203,20 @@ const ReportsPage = () => {
 
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={12}>
-            <ProCard title="Recommendation status breakdown" loading={loading}>
+            <ProCard title="Recommendation status breakdown" loading={loading} className="console-panel">
               <List<StatusCount>
                 dataSource={recommendationStatusBreakdown}
-                locale={{ emptyText: loading ? 'Loading recommendation breakdown...' : 'No recommendations' }}
+                locale={{
+                  emptyText: loading ? (
+                    'Loading recommendation breakdown...'
+                  ) : (
+                    <Empty
+                      className="console-empty-state"
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="No recommendations available for breakdown"
+                    />
+                  ),
+                }}
                 renderItem={(item) => (
                   <List.Item>
                     <Space>
@@ -222,10 +232,20 @@ const ReportsPage = () => {
             </ProCard>
           </Col>
           <Col xs={24} lg={12}>
-            <ProCard title="Anomaly status breakdown" loading={loading}>
+            <ProCard title="Anomaly status breakdown" loading={loading} className="console-panel">
               <List<StatusCount>
                 dataSource={anomalyStatusBreakdown}
-                locale={{ emptyText: loading ? 'Loading anomaly breakdown...' : 'No anomalies' }}
+                locale={{
+                  emptyText: loading ? (
+                    'Loading anomaly breakdown...'
+                  ) : (
+                    <Empty
+                      className="console-empty-state"
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="No anomalies available for breakdown"
+                    />
+                  ),
+                }}
                 renderItem={(item) => (
                   <List.Item>
                     <Space>

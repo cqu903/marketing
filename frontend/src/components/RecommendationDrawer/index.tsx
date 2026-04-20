@@ -58,7 +58,7 @@ const RecommendationDrawer = ({
     >
       {recommendation ? (
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
-          <Descriptions column={1} size="small" bordered>
+          <Descriptions column={1} size="small" bordered className="console-panel">
             <Descriptions.Item label="Recommendation ID">
               {recommendation.recommendationId}
             </Descriptions.Item>
@@ -110,7 +110,15 @@ const RecommendationDrawer = ({
                 )}
               />
             ) : (
-              <Empty description="No feedback yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty
+                className="console-empty-state"
+                description="No feedback has been recorded for this recommendation yet"
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              >
+                <Typography.Text className="console-empty-hint">
+                  Submit feedback to create the first review history item.
+                </Typography.Text>
+              </Empty>
             )}
           </section>
 

@@ -21,7 +21,7 @@ const AnomalyDrawer = ({ open, anomaly, onClose }: AnomalyDrawerProps) => {
       destroyOnClose
     >
       {anomaly ? (
-        <Descriptions column={1} size="small" bordered>
+        <Descriptions column={1} size="small" bordered className="console-panel">
           <Descriptions.Item label="Anomaly ID">{anomaly.id}</Descriptions.Item>
           <Descriptions.Item label="Alert type">{anomaly.alertType}</Descriptions.Item>
           <Descriptions.Item label="Severity">{anomaly.severity}</Descriptions.Item>
@@ -34,9 +34,7 @@ const AnomalyDrawer = ({ open, anomaly, onClose }: AnomalyDrawerProps) => {
           <Descriptions.Item label="Summary">{anomaly.summary}</Descriptions.Item>
           <Descriptions.Item label="Details JSON">
             <Typography.Paragraph style={{ marginBottom: 0 }}>
-              <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                {JSON.stringify(anomaly.details, null, 2)}
-              </pre>
+              <pre className="console-json-block">{JSON.stringify(anomaly.details, null, 2)}</pre>
             </Typography.Paragraph>
           </Descriptions.Item>
         </Descriptions>

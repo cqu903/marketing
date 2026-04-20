@@ -1,4 +1,4 @@
-import { Button, Tag, message } from 'antd';
+import { Button, Empty, Tag, Typography, message } from 'antd';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { useMemo, useRef, useState } from 'react';
@@ -236,7 +236,7 @@ const RecommendationsPage = () => {
   ];
 
   return (
-    <PageContainer title={false}>
+    <PageContainer title={false} className="console-page">
       <ProTable<RecommendationItem, TableFilters>
         actionRef={actionRef}
         rowKey="recommendationId"
@@ -267,6 +267,19 @@ const RecommendationsPage = () => {
         }}
         toolbar={{
           title: 'Recommendations review queue',
+        }}
+        locale={{
+          emptyText: (
+            <Empty
+              className="console-empty-state"
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="No recommendations match the current filters"
+            >
+              <Typography.Text className="console-empty-hint">
+                Try clearing one or more filters to broaden the queue.
+              </Typography.Text>
+            </Empty>
+          ),
         }}
       />
 

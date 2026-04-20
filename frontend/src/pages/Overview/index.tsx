@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Col,
+  Empty,
   List,
   Row,
   Space,
@@ -118,9 +119,10 @@ const OverviewPage = () => {
   }
 
   return (
-    <PageContainer title={false}>
+    <PageContainer title={false} className="console-page">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <ProCard
+          className="console-panel"
           title={
             <Typography.Title level={2}>
               {generatedQueueTotal} generated recommendations ready for review
@@ -150,17 +152,17 @@ const OverviewPage = () => {
 
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard>
+            <ProCard className="console-panel">
               <Statistic title="Recommendations" value={metrics.recommendations} />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard>
+            <ProCard className="console-panel">
               <Statistic title="Open anomalies" value={metrics.openAnomalies} />
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard>
+            <ProCard className="console-panel">
               <Statistic
                 title="High confidence (preview)"
                 value={metrics.highConfidence}
@@ -168,7 +170,7 @@ const OverviewPage = () => {
             </ProCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <ProCard>
+            <ProCard className="console-panel">
               <Statistic title="Recent job runs" value={metrics.recentJobRuns} />
             </ProCard>
           </Col>
@@ -177,6 +179,7 @@ const OverviewPage = () => {
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={14}>
             <ProCard
+              className="console-panel"
               title="Recommendation queue preview"
               extra={
                 <Space wrap>
@@ -197,7 +200,17 @@ const OverviewPage = () => {
             >
               <List
                 dataSource={recommendations}
-                locale={{ emptyText: loading ? 'Loading recommendations...' : 'No recommendations' }}
+                locale={{
+                  emptyText: loading ? (
+                    'Loading recommendations...'
+                  ) : (
+                    <Empty
+                      className="console-empty-state"
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="No recommendations are ready for preview"
+                    />
+                  ),
+                }}
                 renderItem={(item) => (
                   <List.Item>
                     <List.Item.Meta
@@ -230,7 +243,7 @@ const OverviewPage = () => {
           </Col>
 
           <Col xs={24} lg={10}>
-            <ProCard title="Anomaly summary">
+            <ProCard className="console-panel" title="Anomaly summary">
               <Space direction="vertical" size={12} style={{ width: '100%' }}>
                 <Alert
                   type={highSeverityAnomalyCount > 0 ? 'error' : 'success'}
@@ -241,7 +254,17 @@ const OverviewPage = () => {
                 <List
                   size="small"
                   dataSource={anomalyPreviewItems}
-                  locale={{ emptyText: loading ? 'Loading anomalies...' : 'No open anomalies' }}
+                  locale={{
+                    emptyText: loading ? (
+                      'Loading anomalies...'
+                    ) : (
+                      <Empty
+                        className="console-empty-state"
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="No open anomalies"
+                      />
+                    ),
+                  }}
                   renderItem={(item) => <List.Item>{item.summary}</List.Item>}
                 />
               </Space>

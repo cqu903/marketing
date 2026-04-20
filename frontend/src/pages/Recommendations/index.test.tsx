@@ -97,7 +97,8 @@ const createDeferred = <T,>() => {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  window.history.pushState({}, '', '/recommendations');
   fetchRecommendations.mockResolvedValue(queueFixture);
   fetchRecommendationFeedback.mockImplementation((recommendationId: string) =>
     Promise.resolve(feedbackFixture(recommendationId, `history for ${recommendationId}`)),
@@ -113,6 +114,30 @@ afterEach(() => {
 });
 
 describe('RecommendationsPage', () => {
+  it('shows a friendly empty state when no recommendations match', async () => {
+    fetchRecommendations.mockResolvedValueOnce({
+      items: [],
+      meta: {
+        page: 0,
+        size: 20,
+        totalItems: 0,
+        totalPages: 0,
+        sortBy: 'recommendationDate',
+        sortDirection: 'desc',
+        status: null,
+        channel: null,
+        actionType: null,
+        keyword: null,
+      },
+    });
+
+    render(<RecommendationsPage />);
+
+    expect(
+      await screen.findByText(/No recommendations match the current filters/i),
+    ).toBeInTheDocument();
+  });
+
   it('maps initial query filters to backend request values', async () => {
     window.history.pushState({}, '', '/recommendations?channel=apple_search_ads&actionType=scale_app_bid');
     render(<RecommendationsPage />);

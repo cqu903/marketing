@@ -1,4 +1,4 @@
-import { Button, Tag } from 'antd';
+import { Button, Empty, Typography, Tag } from 'antd';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
 import type { ProColumns } from '@ant-design/pro-components';
 import { useMemo, useState } from 'react';
@@ -149,7 +149,7 @@ const AnomaliesPage = () => {
   ];
 
   return (
-    <PageContainer title={false}>
+    <PageContainer title={false} className="console-page">
       <ProTable<AnomalyItem, TableFilters>
         rowKey="id"
         columns={columns}
@@ -170,6 +170,19 @@ const AnomaliesPage = () => {
         }}
         toolbar={{
           title: 'Anomaly monitoring',
+        }}
+        locale={{
+          emptyText: (
+            <Empty
+              className="console-empty-state"
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="No anomalies match the current filters"
+            >
+              <Typography.Text className="console-empty-hint">
+                Try broadening severity, status, or alert-type filters.
+              </Typography.Text>
+            </Empty>
+          ),
         }}
       />
 
