@@ -1,3 +1,189 @@
-const ReportsPage = () => <div>Reports</div>;
+import { Alert, Col, List, Row, Space, Statistic, Tag, Typography, message } from 'antd';
+import { PageContainer, ProCard } from '@ant-design/pro-components';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchAnomalies } from '../../services/anomalies';
+import { fetchRecommendations } from '../../services/recommendations';
+import { fetchSummary } from '../../services/reports';
+import type { AnomalyItem } from '../../types/anomalies';
+import type { SummaryMetrics } from '../../types/reports';
+import type { RecommendationItem, RecommendationQueryParams } from '../../types/recommendations';
+
+const RECOMMENDATION_BREAKDOWN_QUERY: RecommendationQueryParams = {
+  page: 0,
+  size: 200,
+  sortBy: 'recommendationDate',
+  sortDirection: 'desc',
+  status: null,
+  channel: null,
+  actionType: null,
+  keyword: null,
+};
+
+type StatusCount = {
+  status: string;
+  count: number;
+};
+
+const normalizeStatus = (status: string) => {
+  const normalized = status.trim().toLowerCase();
+  return normalized || 'unknown';
+};
+
+const formatStatusLabel = (status: string) =>
+  status
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
+const buildStatusBreakdown = (items: { status: string }[]) => {
+  const counts = items.reduce<Record<string, number>>((acc, item) => {
+    const key = normalizeStatus(item.status);
+    acc[key] = (acc[key] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  return Object.entries(counts)
+    .map(([status, count]) => ({ status, count }))
+    .sort((left, right) => right.count - left.count);
+};
+
+const ReportsPage = () => {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [summary, setSummary] = useState<SummaryMetrics | null>(null);
+  const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadReports = async () => {
+      setLoading(true);
+      setLoadError(false);
+      try {
+        const [summaryData, recommendationData, anomalyData] = await Promise.all([
+          fetchSummary(),
+          fetchRecommendations(RECOMMENDATION_BREAKDOWN_QUERY),
+          fetchAnomalies(),
+        ]);
+
+        if (!active) {
+          return;
+        }
+
+        setSummary(summaryData);
+        setRecommendations(recommendationData.items);
+        setAnomalies(anomalyData.items);
+      } catch (error) {
+        if (active) {
+          setLoadError(true);
+          message.error('Failed to load report data');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadReports();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recommendationStatusBreakdown = useMemo(
+    () => buildStatusBreakdown(recommendations),
+    [recommendations],
+  );
+  const anomalyStatusBreakdown = useMemo(() => buildStatusBreakdown(anomalies), [anomalies]);
+
+  const metrics = {
+    recommendations: summary?.recommendations ?? recommendations.length,
+    anomalies: summary?.anomalies ?? anomalies.length,
+    openAnomalies: summary?.openAnomalies ?? anomalyStatusBreakdown.find((item) => item.status === 'open')?.count ?? 0,
+    recentJobRuns: summary?.recentJobRuns ?? 0,
+  };
+
+  return (
+    <PageContainer title={false}>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        {loadError ? (
+          <Alert
+            type="error"
+            showIcon
+            message="Report data may be incomplete"
+            description="Some report widgets may show fallback values. Refresh to try loading again."
+          />
+        ) : null}
+
+        <Row gutter={[16, 16]}>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard loading={loading}>
+              <Statistic title="Recommendations" value={metrics.recommendations} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard loading={loading}>
+              <Statistic title="Anomalies" value={metrics.anomalies} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard loading={loading}>
+              <Statistic title="Open anomalies" value={metrics.openAnomalies} />
+            </ProCard>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <ProCard loading={loading}>
+              <Statistic title="Recent job runs" value={metrics.recentJobRuns} />
+            </ProCard>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 16]}>
+          <Col xs={24} lg={12}>
+            <ProCard title="Recommendation status breakdown" loading={loading}>
+              <List<StatusCount>
+                dataSource={recommendationStatusBreakdown}
+                locale={{ emptyText: loading ? 'Loading recommendation breakdown...' : 'No recommendations' }}
+                renderItem={(item) => (
+                  <List.Item>
+                    <Space>
+                      <Tag color="processing">{item.status}</Tag>
+                      <Typography.Text type="secondary">
+                        {formatStatusLabel(item.status)}
+                      </Typography.Text>
+                    </Space>
+                    <Typography.Text strong>{item.count}</Typography.Text>
+                  </List.Item>
+                )}
+              />
+            </ProCard>
+          </Col>
+          <Col xs={24} lg={12}>
+            <ProCard title="Anomaly status breakdown" loading={loading}>
+              <List<StatusCount>
+                dataSource={anomalyStatusBreakdown}
+                locale={{ emptyText: loading ? 'Loading anomaly breakdown...' : 'No anomalies' }}
+                renderItem={(item) => (
+                  <List.Item>
+                    <Space>
+                      <Tag color={item.status === 'open' ? 'volcano' : 'default'}>{item.status}</Tag>
+                      <Typography.Text type="secondary">
+                        {formatStatusLabel(item.status)}
+                      </Typography.Text>
+                    </Space>
+                    <Typography.Text strong>{item.count}</Typography.Text>
+                  </List.Item>
+                )}
+              />
+            </ProCard>
+          </Col>
+        </Row>
+      </Space>
+    </PageContainer>
+  );
+};
 
 export default ReportsPage;
