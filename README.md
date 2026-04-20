@@ -258,6 +258,7 @@ What it does:
 - starts the Spring Boot backend from the built jar
 - checks `http://127.0.0.1:8000/overview`
 - checks `http://localhost:8080/health`
+- reports frontend/backend status from health checks and managed PID files
 - writes frontend/backend pid and log files into `.ralph/`
 
 Useful runtime files:

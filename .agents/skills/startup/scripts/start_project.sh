@@ -11,6 +11,8 @@ STATUS_FILE="$RUNTIME_DIR/startup-status.txt"
 PACKAGE_LOG_FILE="$RUNTIME_DIR/startup-package.log"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 FRONTEND_URL="http://127.0.0.1:8000/overview"
+FRONTEND_STARTED_BY_SCRIPT=0
+FRONTEND_STARTED_PID=""
 
 mkdir -p "$RUNTIME_DIR"
 cd "$ROOT_DIR"
@@ -20,6 +22,7 @@ log() {
 }
 
 fail() {
+  cleanup_frontend_on_failure
   log "STARTUP_STATUS=failed"
   log "FAIL_STEP=$1"
   log "FAIL_REASON=$2"
@@ -37,6 +40,33 @@ fail() {
   fi
   printf 'failed\n%s\n%s\n' "$1" "$2" > "$STATUS_FILE"
   exit 1
+}
+
+cleanup_frontend_on_failure() {
+  if [[ "$FRONTEND_STARTED_BY_SCRIPT" != "1" ]]; then
+    return
+  fi
+
+  local pid="$FRONTEND_STARTED_PID"
+  if [[ -z "$pid" && -f "$FRONTEND_PID_FILE" ]]; then
+    pid="$(cat "$FRONTEND_PID_FILE" 2>/dev/null || true)"
+  fi
+
+  if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
+    kill "$pid" >/dev/null 2>&1 || true
+    for _ in $(seq 1 10); do
+      if ! kill -0 "$pid" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+    if kill -0 "$pid" >/dev/null 2>&1; then
+      kill -9 "$pid" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  rm -f "$FRONTEND_PID_FILE"
+  log "FRONTEND_STATUS=stopped_after_failure"
 }
 
 require_cmd() {
@@ -135,6 +165,8 @@ start_frontend() {
 
   local pid
   pid="$(cat "$FRONTEND_PID_FILE")"
+  FRONTEND_STARTED_BY_SCRIPT=1
+  FRONTEND_STARTED_PID="$pid"
   log "FRONTEND_PID=$pid"
   log "FRONTEND_LOG=$FRONTEND_LOG_FILE"
 }

@@ -5,13 +5,41 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 RUNTIME_DIR="$ROOT_DIR/.ralph"
 BACKEND_PID_FILE="$RUNTIME_DIR/startup-backend.pid"
 BACKEND_LOG_FILE="$RUNTIME_DIR/startup-backend.log"
+FRONTEND_PID_FILE="$RUNTIME_DIR/startup-frontend.pid"
+FRONTEND_LOG_FILE="$RUNTIME_DIR/startup-frontend.log"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+FRONTEND_URL="http://127.0.0.1:8000/overview"
 
 cd "$ROOT_DIR"
 
-if [[ -f package.json || -d frontend || -d web || -d ui ]]; then
-  echo "FRONTEND_STATUS=detected_but_not_configured"
-else
+frontend_present() {
+  [[ -f "$FRONTEND_DIR/package.json" ]]
+}
+
+if ! frontend_present; then
   echo "FRONTEND_STATUS=not_present"
+else
+  frontend_pid="$(cat "$FRONTEND_PID_FILE" 2>/dev/null || true)"
+  frontend_pid_running=0
+  if [[ -n "$frontend_pid" ]] && kill -0 "$frontend_pid" >/dev/null 2>&1; then
+    frontend_pid_running=1
+  fi
+
+  if curl -fsS "$FRONTEND_URL" >/dev/null 2>&1; then
+    echo "FRONTEND_STATUS=running"
+    echo "FRONTEND_URL=$FRONTEND_URL"
+  elif [[ "$frontend_pid_running" == "1" ]]; then
+    echo "FRONTEND_STATUS=running_without_health"
+  else
+    echo "FRONTEND_STATUS=stopped"
+  fi
+
+  if [[ -n "$frontend_pid" ]]; then
+    echo "FRONTEND_PID=$frontend_pid"
+  fi
+  if [[ -f "$FRONTEND_LOG_FILE" ]]; then
+    echo "FRONTEND_LOG=$FRONTEND_LOG_FILE"
+  fi
 fi
 
 if curl -fsS http://localhost:8080/health >/dev/null 2>&1; then
