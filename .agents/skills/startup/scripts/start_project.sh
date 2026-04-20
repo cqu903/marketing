@@ -13,6 +13,7 @@ FRONTEND_DIR="$ROOT_DIR/frontend"
 FRONTEND_URL="http://127.0.0.1:8000/overview"
 FRONTEND_STARTED_BY_SCRIPT=0
 FRONTEND_STARTED_PID=""
+FRONTEND_OWNERSHIP="unknown"
 
 mkdir -p "$RUNTIME_DIR"
 cd "$ROOT_DIR"
@@ -141,20 +142,40 @@ cleanup_stale_frontend_pid() {
   fi
 }
 
+frontend_pid_running() {
+  if [[ ! -f "$FRONTEND_PID_FILE" ]]; then
+    return 1
+  fi
+  local pid
+  pid="$(cat "$FRONTEND_PID_FILE" 2>/dev/null || true)"
+  [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1
+}
+
 start_frontend() {
   if ! frontend_present; then
+    FRONTEND_OWNERSHIP="not_present"
     log "FRONTEND_STATUS=not_present"
     log "FRONTEND_REASON=No frontend/package.json found in this repository."
     return
   fi
 
+  cleanup_stale_frontend_pid
+
   if frontend_already_running; then
+    if frontend_pid_running; then
+      FRONTEND_OWNERSHIP="managed"
+      log "FRONTEND_OWNERSHIP=managed"
+      log "FRONTEND_PID=$(cat "$FRONTEND_PID_FILE")"
+      log "FRONTEND_LOG=$FRONTEND_LOG_FILE"
+    else
+      FRONTEND_OWNERSHIP="unmanaged"
+      log "FRONTEND_OWNERSHIP=unmanaged"
+    fi
     log "FRONTEND_STATUS=already_running"
     log "FRONTEND_URL=$FRONTEND_URL"
     return
   fi
 
-  cleanup_stale_frontend_pid
   : > "$FRONTEND_LOG_FILE"
 
   (
@@ -167,6 +188,8 @@ start_frontend() {
   pid="$(cat "$FRONTEND_PID_FILE")"
   FRONTEND_STARTED_BY_SCRIPT=1
   FRONTEND_STARTED_PID="$pid"
+  FRONTEND_OWNERSHIP="managed"
+  log "FRONTEND_OWNERSHIP=managed"
   log "FRONTEND_PID=$pid"
   log "FRONTEND_LOG=$FRONTEND_LOG_FILE"
 }
@@ -182,6 +205,7 @@ wait_for_frontend() {
   for ((i=1; i<=attempts; i++)); do
     if curl -fsS "$FRONTEND_URL" >/dev/null 2>&1; then
       log "FRONTEND_STATUS=running"
+      log "FRONTEND_OWNERSHIP=$FRONTEND_OWNERSHIP"
       log "FRONTEND_URL=$FRONTEND_URL"
       return
     fi

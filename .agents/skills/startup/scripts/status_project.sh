@@ -26,10 +26,17 @@ else
   fi
 
   if curl -fsS "$FRONTEND_URL" >/dev/null 2>&1; then
-    echo "FRONTEND_STATUS=running"
+    if [[ "$frontend_pid_running" == "1" ]]; then
+      echo "FRONTEND_STATUS=running_managed"
+      echo "FRONTEND_OWNERSHIP=managed"
+    else
+      echo "FRONTEND_STATUS=running_unmanaged"
+      echo "FRONTEND_OWNERSHIP=unmanaged"
+    fi
     echo "FRONTEND_URL=$FRONTEND_URL"
   elif [[ "$frontend_pid_running" == "1" ]]; then
-    echo "FRONTEND_STATUS=running_without_health"
+    echo "FRONTEND_STATUS=running_without_health_managed"
+    echo "FRONTEND_OWNERSHIP=managed"
   else
     echo "FRONTEND_STATUS=stopped"
   fi

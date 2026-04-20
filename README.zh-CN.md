@@ -261,7 +261,8 @@ npm run playwright -- e2e/console-smoke.spec.ts
 - 用打出来的 jar 启动 Spring Boot 后端
 - 检查 `http://127.0.0.1:8000/overview`
 - 检查 `http://localhost:8080/health`
-- 基于 health 检查和托管 pid 文件输出前后端状态
+- 在启动/状态输出中区分前端归属（`managed` 或 `unmanaged`）
+- stop 脚本只停止托管前端 pid；若是非托管前端仍在运行会如实报告
 - 将前后端 pid / 日志写入 `.ralph/`
 
 常用运行时文件：
